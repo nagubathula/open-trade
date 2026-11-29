@@ -1,0 +1,115 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root,
+.dark {
+  --tv-bg: #131722;
+  --tv-surface: #131722;
+  --tv-surface-2: #1e222d;
+  --tv-border: #2a2e39;
+  --tv-hover: #2a2e39;
+  --tv-text: #d1d4dc;
+  --tv-muted: #787b86;
+  --tv-dim: #5d606b;
+  --tv-popup: #1e222d;
+  --tv-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  color-scheme: dark;
+}
+
+.light {
+  --tv-bg: #ffffff;
+  --tv-surface: #ffffff;
+  --tv-surface-2: #f8f9fd;
+  --tv-border: #e0e3eb;
+  --tv-hover: #f0f3fa;
+  --tv-text: #131722;
+  --tv-muted: #6a6d78;
+  --tv-dim: #9598a1;
+  --tv-popup: #ffffff;
+  --tv-shadow: 0 8px 24px rgba(19, 23, 34, 0.14);
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--tv-bg);
+  color: var(--tv-text);
+  font-family: -apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif;
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  user-select: none;
+}
+
+input,
+textarea,
+select {
+  user-select: text;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* TradingView slim custom scrollbars */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(120, 123, 134, 0.3);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(120, 123, 134, 0.55);
+}
+
+/* Subtle tick flash animation */
+@keyframes tvFlashUp {
+  0% {
+    background-color: rgba(8, 153, 129, 0.28);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@keyframes tvFlashDown {
+  0% {
+    background-color: rgba(242, 54, 69, 0.28);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.tv-flash-up {
+  animation: tvFlashUp 0.65s ease-out;
+}
+
+.tv-flash-down {
+  animation: tvFlashDown 0.65s ease-out;
+}
+
+/* TradingView popup panel shadow */
+.tv-popover {
+  background-color: var(--tv-popup);
+  border: 1px solid var(--tv-border);
+  box-shadow: var(--tv-shadow);
+}

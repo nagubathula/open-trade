@@ -1,0 +1,10 @@
+# Local environment secrets
+.env
+.env.local
+.env.*.local
+
+# Supabase CLI temp files
+supabase/.temp/
+
+# OS files
+.DS_Store
