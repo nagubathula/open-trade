@@ -186,12 +186,6 @@ export function TopToolbar() {
         document.activeElement?.tagName === 'TEXTAREA' ||
         document.activeElement?.tagName === 'SELECT';
 
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setSymbolModalOpen(false);
-        setQuickSearchModalOpen(!quickSearchModalOpen);
-        return;
-      }
       if (inInput) return;
 
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
@@ -232,9 +226,6 @@ export function TopToolbar() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [
-    setSymbolModalOpen,
-    quickSearchModalOpen,
-    setQuickSearchModalOpen,
     undoDrawing,
     setShortcutsModalOpen,
     setActiveTool,
@@ -818,31 +809,34 @@ export function TopToolbar() {
 
         <div className="mx-0.5 h-5 w-px bg-tv-border" />
 
-        {/* Quick Search — Search tool or function (⌘K) (Exact TradingView Icon) */}
+        {/* Quick Search — Search tool or function (⌘K) (Exact TradingView Icon + ⌘K Pill) */}
         <button
           onClick={() => setQuickSearchModalOpen(true)}
-          title="Quick search (⌘K)"
-          className={`flex h-[30px] w-[30px] items-center justify-center rounded transition-colors ${
+          title="Quick search — tools, functions & symbols (⌘K)"
+          className={`flex h-[28px] items-center gap-1.5 rounded-md border px-2 transition-colors ${
             quickSearchModalOpen
-              ? 'bg-tv-hover text-tv-text'
-              : 'text-tv-muted hover:bg-tv-hover hover:text-tv-text'
+              ? 'border-tv-blue/50 bg-tv-blue/15 text-tv-blue'
+              : 'border-tv-border/80 bg-tv-surface2/60 text-tv-muted hover:border-tv-border hover:bg-tv-hover hover:text-tv-text'
           }`}
         >
           <svg
             viewBox="0 0 20 20"
-            className="h-[17px] w-[17px]"
+            className="h-[15px] w-[15px] shrink-0"
             fill="none"
             stroke="currentColor"
-            strokeWidth="1.45"
+            strokeWidth="1.5"
           >
-            <circle cx="8.8" cy="8.8" r="5.6" />
-            <path d="M13 13l4 4" strokeLinecap="round" />
+            <circle cx="8.8" cy="8.8" r="5.5" />
+            <path d="M12.9 12.9l4.1 4.1" strokeLinecap="round" />
             <path
               d="M9.4 5.6L6.9 9.2h2.2l-.5 2.8 2.6-3.6H9l.4-2.8z"
               fill="currentColor"
               stroke="none"
             />
           </svg>
+          <kbd className="hidden font-mono text-[10px] font-medium text-tv-muted xl:inline">
+            ⌘K
+          </kbd>
         </button>
 
         {/* Install PWA Quick Button (shown when installable & not yet installed) */}

@@ -10,6 +10,8 @@ import {
 import { CHART_STYLE_CATALOG } from '@/components/layout/ChartStylePicker';
 import { LAYOUT_DEFINITIONS } from '@/lib/layouts';
 import { getAllTimeframeEntries } from '@/lib/timeframes';
+import { findBuiltinByTvSymbol, registerCustomSymbol } from '@/lib/symbols';
+import type { SearchSymbolItem } from '@/app/api/search/route';
 import { DrawingToolType } from '@/types/trading';
 import {
   Activity,
@@ -28,6 +30,7 @@ import {
   Cloud,
   Code2,
   Compass,
+  CornerDownLeft,
   Download,
   Eraser,
   FastForward,
@@ -43,6 +46,7 @@ import {
   LineChart,
   List,
   ListOrdered,
+  Loader2,
   Lock,
   Maximize2,
   MessageSquare,
@@ -76,6 +80,7 @@ import {
 
 type QuickCategoryId =
   | 'all'
+  | 'symbols'
   | 'settings'
   | 'actions'
   | 'panels'
@@ -88,6 +93,9 @@ type QuickCategoryId =
 interface QuickFunctionItem {
   id: string;
   label: string;
+  subtitle?: string;
+  badge?: string;
+  typeBadge?: string;
   section: string;
   category: Exclude<QuickCategoryId, 'all'>;
   kind: 'toggle' | 'action';
@@ -96,11 +104,14 @@ interface QuickFunctionItem {
   shortcut?: string;
   keywords: string;
   icon: React.ReactNode;
+  watchlistSymbol?: string;
+  onToggleWatchlist?: () => void;
   run: () => void;
 }
 
 const CATEGORY_TABS: { id: QuickCategoryId; label: string }[] = [
   { id: 'all', label: 'All' },
+  { id: 'symbols', label: 'Symbols' },
   { id: 'settings', label: 'Settings' },
   { id: 'actions', label: 'Actions' },
   { id: 'panels', label: 'Panels' },
@@ -219,6 +230,10 @@ export function QuickSearchModal({ onToggleZen }: { onToggleZen: () => void }) {
     priceScaleMode,
     setPriceScaleMode,
     symbol,
+    setSymbol,
+    watchlist,
+    addToWatchlist,
+    removeFromWatchlist,
     timeframe,
     setTimeframe,
     customTimeframes,
@@ -273,6 +288,7 @@ export function QuickSearchModal({ onToggleZen }: { onToggleZen: () => void }) {
     setSymbolModalOpen,
     setCompareModalOpen,
     setIndicatorsModalOpen,
+    setAlertModalOpen,
     openAlertModalAtPrice,
     setSettingsModalOpen,
     setGoToDateModalOpen,
@@ -289,9 +305,91 @@ export function QuickSearchModal({ onToggleZen }: { onToggleZen: () => void }) {
   const [category, setCategory] = useState<QuickCategoryId>('all');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [recentIds, setRecentIds] = useState<string[]>(DEFAULT_RECENT_IDS);
+  const [symbolMatches, setSymbolMatches] = useState<SearchSymbolItem[]>([]);
+  const [loadingSymbols, setLoadingSymbols] = useState(false);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const itemRefs = useRef<Record<number, HTMLButtonElement | null>>({});
+  const itemRefs = useRef<Record<number, HTMLDivElement | null>>({});
+
+  // Global capture-phase ⌘K / Ctrl+K shortcut — works everywhere including Zen Mode & inputs
+  useEffect(() => {
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.code === 'KeyK' || e.key.toLowerCase() === 'k')) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (quickSearchModalOpen) {
+          setQuickSearchModalOpen(false);
+        } else {
+          setSymbolModalOpen(false);
+          setCompareModalOpen(false);
+          setIndicatorsModalOpen(false);
+          setAlertModalOpen(false);
+          setSettingsModalOpen(false);
+          setGoToDateModalOpen(false);
+          setShortcutsModalOpen(false);
+          setQuickSearchModalOpen(true);
+        }
+      }
+    };
+    window.addEventListener('keydown', onGlobalKeyDown, { capture: true });
+    return () => window.removeEventListener('keydown', onGlobalKeyDown, { capture: true });
+  }, [
+    quickSearchModalOpen,
+    setQuickSearchModalOpen,
+    setSymbolModalOpen,
+    setCompareModalOpen,
+    setIndicatorsModalOpen,
+    setAlertModalOpen,
+    setSettingsModalOpen,
+    setGoToDateModalOpen,
+    setShortcutsModalOpen,
+  ]);
+
+  // Ensure search input always gets focus when Quick Search opens
+  useEffect(() => {
+    if (!quickSearchModalOpen) return;
+    const id = window.requestAnimationFrame(() => {
+      inputRef.current?.focus();
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [quickSearchModalOpen]);
+
+  // Live symbol lookup inside Quick Search when typing or when Symbols tab is selected
+  useEffect(() => {
+    if (!quickSearchModalOpen) {
+      setSymbolMatches([]);
+      setLoadingSymbols(false);
+      return;
+    }
+    const q = query.trim();
+    if (category !== 'symbols' && q.length < 2) {
+      setSymbolMatches([]);
+      setLoadingSymbols(false);
+      return;
+    }
+    let cancelled = false;
+    setLoadingSymbols(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(
+          `/api/search?q=${encodeURIComponent(q)}&type=all&start=0`
+        );
+        if (!res.ok || cancelled) return;
+        const json = await res.json();
+        if (!cancelled && Array.isArray(json.results)) {
+          setSymbolMatches(json.results.slice(0, category === 'symbols' ? 25 : 6));
+        }
+      } catch {
+        // ignore quick symbol lookup errors
+      } finally {
+        if (!cancelled) setLoadingSymbols(false);
+      }
+    }, q ? 160 : 0);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [query, category, quickSearchModalOpen]);
 
   useEffect(() => {
     try {
@@ -1275,10 +1373,145 @@ export function QuickSearchModal({ onToggleZen }: { onToggleZen: () => void }) {
     return map;
   }, [allItems]);
 
+  const clearRecents = () => {
+    setRecentIds([]);
+    try {
+      window.localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify([]));
+    } catch {
+      // ignore
+    }
+  };
+
+  const categoryCounts = useMemo(() => {
+    const counts: Record<QuickCategoryId, number> = {
+      all: allItems.length,
+      symbols: symbolMatches.length,
+      settings: 0,
+      actions: 0,
+      panels: 0,
+      drawing: 0,
+      indicators: 0,
+      chart_types: 0,
+      intervals: 0,
+      layouts: 0,
+    };
+    for (const it of allItems) {
+      counts[it.category] += 1;
+    }
+    return counts;
+  }, [allItems, symbolMatches.length]);
+
+  const symbolQuickItems: QuickFunctionItem[] = useMemo(() => {
+    return symbolMatches.map((s) => {
+      const builtin = findBuiltinByTvSymbol(s.tvSymbol);
+      const canonical = builtin ? builtin.symbol : s.tvSymbol.toUpperCase();
+      const registerItem = () =>
+        registerCustomSymbol(
+          builtin
+            ? { ...builtin, logoUrl: s.logoUrl || builtin.logoUrl }
+            : {
+                symbol: canonical,
+                displaySymbol: s.displaySymbol,
+                name: s.name,
+                exchange: s.exchange,
+                category: s.category,
+                basePrice: 100,
+                decimals: s.category === 'forex' ? (s.displaySymbol.includes('JPY') ? 3 : 5) : 2,
+                volatility: 0.015,
+                avgVolume: 5000000,
+                marketCap: '—',
+                sector: s.sector,
+                color: '#2962FF',
+                yahooSymbol: s.yahooSymbol,
+                tvSymbol: s.tvSymbol,
+                cnbcSymbol: s.cnbcSymbol,
+                binanceSymbol: s.binanceSymbol,
+                nasdaqAssetClass: s.nasdaqAssetClass,
+                logoUrl: s.logoUrl,
+                logoUrl2: s.logoUrl2,
+                sourceLogoUrl: s.sourceLogoUrl,
+                rawType: s.rawType,
+                typespecs: s.typespecs,
+                currencyCode: s.currencyCode,
+                country: s.country,
+              }
+        );
+
+      return {
+        id: `symbol:${s.tvSymbol}`,
+        label: s.displaySymbol,
+        subtitle: s.name,
+        badge: s.exchange,
+        typeBadge: s.typeBadge,
+        section: 'Symbols',
+        category: 'symbols' as const,
+        kind: 'action' as const,
+        active: symbol === canonical,
+        keywords: `${s.displaySymbol} ${s.name} ${s.exchange} ${s.typeBadge}`,
+        watchlistSymbol: canonical,
+        onToggleWatchlist: () => {
+          registerItem();
+          if (watchlist.includes(canonical)) {
+            removeFromWatchlist(canonical);
+            pushToast('Watchlist', `Removed ${s.displaySymbol} from watchlist`, 'info');
+          } else {
+            addToWatchlist(canonical);
+          }
+        },
+        icon: s.logoUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={s.logoUrl}
+            alt=""
+            className="h-6 w-6 rounded-full object-cover"
+          />
+        ) : (
+          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-tv-blue/20 text-[10px] font-bold text-tv-blue">
+            {s.displaySymbol.slice(0, 2)}
+          </span>
+        ),
+        run: () => {
+          registerItem();
+          setSymbol(canonical);
+        },
+      };
+    });
+  }, [symbolMatches, symbol, setSymbol, watchlist, addToWatchlist, removeFromWatchlist, pushToast]);
+
   // Build grouped display sections
   const sections: { title: string; items: QuickFunctionItem[] }[] = useMemo(() => {
     const q = query.trim().toLowerCase();
     const tokens = q.split(/\s+/).filter(Boolean);
+
+    if (category === 'symbols') {
+      const symSection: { title: string; items: QuickFunctionItem[] }[] = [];
+      if (symbolQuickItems.length > 0) {
+        symSection.push({ title: 'SYMBOLS', items: symbolQuickItems });
+      }
+      if (q) {
+        symSection.push({
+          title: 'MORE',
+          items: [
+            {
+              id: `open-full-symbol-search:${q}`,
+              label: `Open full Symbol Search for "${query.trim()}"`,
+              section: 'More',
+              category: 'symbols',
+              kind: 'action',
+              keywords: q,
+              icon: <Search className="h-4 w-4 text-tv-blue" />,
+              run: () => {
+                window.dispatchEvent(
+                  new CustomEvent('opentrade:seed-search', { detail: query.trim() })
+                );
+                setSymbolModalOpen(true);
+              },
+            },
+          ],
+        });
+      }
+      return symSection;
+    }
 
     if (tokens.length > 0) {
       const scored = allItems
@@ -1287,8 +1520,37 @@ export function QuickSearchModal({ onToggleZen }: { onToggleZen: () => void }) {
         .filter((entry) => entry.score >= 0)
         .sort((a, b) => b.score - a.score);
 
-      if (scored.length === 0) return [];
-      return [{ title: `MATCHING FUNCTIONS (${scored.length})`, items: scored.map((s) => s.item) }];
+      const res: { title: string; items: QuickFunctionItem[] }[] = [];
+      if (scored.length > 0) {
+        res.push({
+          title: `TOOLS & FUNCTIONS (${scored.length})`,
+          items: scored.map((s) => s.item),
+        });
+      }
+      if (category === 'all' && symbolQuickItems.length > 0) {
+        res.push({
+          title: 'SYMBOLS',
+          items: [
+            ...symbolQuickItems,
+            {
+              id: `open-full-symbol-search:${q}`,
+              label: `See all symbols matching "${query.trim()}"`,
+              section: 'Symbols',
+              category: 'symbols',
+              kind: 'action',
+              keywords: q,
+              icon: <Search className="h-4 w-4 text-tv-blue" />,
+              run: () => {
+                window.dispatchEvent(
+                  new CustomEvent('opentrade:seed-search', { detail: query.trim() })
+                );
+                setSymbolModalOpen(true);
+              },
+            },
+          ],
+        });
+      }
+      return res;
     }
 
     const result: { title: string; items: QuickFunctionItem[] }[] = [];
@@ -1314,7 +1576,7 @@ export function QuickSearchModal({ onToggleZen }: { onToggleZen: () => void }) {
       result.push({ title: secTitle.toUpperCase(), items: secItems });
     }
     return result;
-  }, [allItems, category, itemById, query, recentIds]);
+  }, [allItems, category, itemById, query, recentIds, symbolQuickItems, setSymbolModalOpen]);
 
   const flatItems = useMemo(() => sections.flatMap((s) => s.items), [sections]);
 
@@ -1335,7 +1597,9 @@ export function QuickSearchModal({ onToggleZen }: { onToggleZen: () => void }) {
   };
 
   const executeItem = (item: QuickFunctionItem) => {
-    recordRecent(item.id);
+    if (!item.id.startsWith('symbol:') && !item.id.startsWith('open-full-symbol-search:')) {
+      recordRecent(item.id);
+    }
     item.run();
     if (item.kind === 'action') {
       close();
@@ -1346,37 +1610,67 @@ export function QuickSearchModal({ onToggleZen }: { onToggleZen: () => void }) {
 
   let runningIndex = -1;
 
+  const cycleCategory = (dir: 1 | -1) => {
+    const idx = CATEGORY_TABS.findIndex((t) => t.id === category);
+    const nextIdx = (idx + dir + CATEGORY_TABS.length) % CATEGORY_TABS.length;
+    setCategory(CATEGORY_TABS[nextIdx].id);
+  };
+
   return (
     <div
       onClick={close}
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/65 pt-[8vh] backdrop-blur-[2px]"
+      className="fixed inset-0 z-[60] flex items-start justify-center bg-black/70 px-3 pt-[7vh] backdrop-blur-[3px]"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="tv-popover flex max-h-[80vh] w-[94vw] max-w-[560px] flex-col overflow-hidden rounded-xl border border-tv-border shadow-2xl"
+        className="tv-popover flex max-h-[82vh] w-full max-w-[620px] flex-col overflow-hidden rounded-2xl border border-tv-border/90 shadow-[0_24px_80px_rgba(0,0,0,0.65)] ring-1 ring-white/5"
       >
-        {/* Header (Exact TradingView: "Search tool or function") */}
-        <div className="flex items-center justify-between border-b border-tv-border px-5 py-3.5">
-          <div className="flex items-center gap-2">
-            <h2 className="text-[17px] font-semibold tracking-tight text-tv-text">
-              Search tool or function
-            </h2>
-            <span className="rounded bg-tv-surface2 px-1.5 py-0.5 text-[10px] font-medium text-tv-muted">
-              {allItems.length}
+        {/* Top Bar: Title + Shortcut + Close */}
+        <div className="flex items-center justify-between border-b border-tv-border/70 bg-tv-surface2/35 px-4 py-2.5">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-tv-blue/15 text-tv-blue">
+              <svg
+                viewBox="0 0 20 20"
+                className="h-3.5 w-3.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+              >
+                <circle cx="8.8" cy="8.8" r="5.4" />
+                <path d="M12.9 12.9l4.1 4.1" strokeLinecap="round" />
+                <path
+                  d="M9.4 5.7L7 9.1h2.1l-.5 2.7 2.5-3.4H9l.4-2.7z"
+                  fill="currentColor"
+                  stroke="none"
+                />
+              </svg>
             </span>
+            <div className="flex items-baseline gap-2">
+              <h2 className="text-[14.5px] font-semibold tracking-tight text-tv-text">
+                Quick Search
+              </h2>
+              <span className="hidden text-[11px] text-tv-muted sm:inline">
+                Search tool, function, or symbol
+              </span>
+            </div>
           </div>
-          <button
-            onClick={close}
-            title="Close (Esc)"
-            className="rounded p-1 text-tv-muted transition-colors hover:bg-tv-hover hover:text-tv-text"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            <kbd className="rounded border border-tv-border bg-tv-surface2 px-1.5 py-0.5 font-mono text-[10px] font-medium text-tv-muted">
+              ⌘K
+            </kbd>
+            <button
+              onClick={close}
+              title="Close (Esc)"
+              className="rounded-md p-1 text-tv-muted transition-colors hover:bg-tv-hover hover:text-tv-text"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
-        {/* Search Input */}
-        <div className="flex items-center gap-2.5 border-b border-tv-border px-5 py-3">
-          <Search className="h-4 w-4 shrink-0 text-tv-muted" />
+        {/* Spotlight Search Input */}
+        <div className="flex items-center gap-3 border-b border-tv-border/80 px-4 py-3.5">
+          <Search className="h-[18px] w-[18px] shrink-0 text-tv-blue" />
           <input
             ref={inputRef}
             autoFocus
@@ -1385,6 +1679,9 @@ export function QuickSearchModal({ onToggleZen }: { onToggleZen: () => void }) {
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
                 close();
+              } else if (e.key === 'Tab') {
+                e.preventDefault();
+                cycleCategory(e.shiftKey ? -1 : 1);
               } else if (e.key === 'ArrowDown') {
                 e.preventDefault();
                 setSelectedIndex((i) => Math.min(flatItems.length - 1, i + 1));
@@ -1396,108 +1693,274 @@ export function QuickSearchModal({ onToggleZen }: { onToggleZen: () => void }) {
                 executeItem(flatItems[selectedIndex]);
               }
             }}
-            placeholder="Search tools, settings, indicators, panels, layouts..."
-            className="w-full bg-transparent text-[14px] text-tv-text outline-none placeholder:text-tv-muted"
+            placeholder="Type a command, setting, tool, indicator, or ticker (e.g. dark theme, fib, RSI, XAUUSD)..."
+            className="w-full bg-transparent text-[15px] font-medium text-tv-text outline-none placeholder:font-normal placeholder:text-tv-muted/80"
           />
+          {loadingSymbols && (
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-tv-blue" />
+          )}
           {query && (
             <button
               onClick={() => {
                 setQuery('');
                 inputRef.current?.focus();
               }}
-              className="shrink-0 rounded px-2 py-0.5 text-xs font-medium text-tv-muted hover:bg-tv-hover hover:text-tv-text"
+              className="shrink-0 rounded-md bg-tv-surface2 px-2 py-1 text-[11px] font-medium text-tv-muted transition-colors hover:bg-tv-hover hover:text-tv-text"
             >
               Clear
             </button>
           )}
         </div>
 
-        {/* Category Filter Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto border-b border-tv-border px-4 py-2 [scrollbar-width:none]">
+        {/* Category Filter Pills with Live Counts */}
+        <div className="flex items-center gap-1.5 overflow-x-auto border-b border-tv-border/80 bg-tv-surface2/20 px-4 py-2 [scrollbar-width:none]">
           {CATEGORY_TABS.map((tab) => {
             const isActive = category === tab.id;
+            const count = categoryCounts[tab.id];
             return (
               <button
                 key={tab.id}
                 onClick={() => setCategory(tab.id)}
-                className={`shrink-0 rounded-full px-3 py-1 text-[11.5px] font-medium transition-colors ${
+                className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-[11.5px] font-medium transition-all ${
                   isActive
-                    ? 'bg-tv-text text-tv-bg'
-                    : 'bg-tv-surface2 text-tv-muted hover:bg-tv-hover hover:text-tv-text'
+                    ? 'bg-tv-text text-tv-bg shadow-sm'
+                    : 'bg-tv-surface2/80 text-tv-muted hover:bg-tv-hover hover:text-tv-text'
                 }`}
               >
-                {tab.label}
+                <span>{tab.label}</span>
+                {tab.id !== 'all' && tab.id !== 'symbols' && count > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 text-[9.5px] tabular-nums ${
+                      isActive
+                        ? 'bg-tv-bg/15 text-tv-bg'
+                        : 'bg-tv-bg/50 text-tv-muted/80'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
 
         {/* Results List */}
-        <div className="min-h-[300px] flex-1 overflow-y-auto py-1.5">
+        <div className="min-h-[320px] flex-1 overflow-y-auto py-2">
           {flatItems.length === 0 ? (
-            <div className="py-14 text-center text-xs text-tv-muted">
-              No tools or functions match &quot;{query}&quot;
+            <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
+              <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-tv-surface2 text-tv-muted">
+                <Search className="h-4 w-4" />
+              </div>
+              <div className="text-[13px] font-medium text-tv-text">
+                {loadingSymbols
+                  ? `Searching for "${query}"...`
+                  : `No matches for "${query}"`}
+              </div>
+              <p className="mt-1 text-[11.5px] text-tv-muted">
+                Try searching a setting, drawing tool, indicator, panel, or ticker symbol
+              </p>
+              <div className="mt-4 flex flex-wrap justify-center gap-1.5">
+                {['Countdown', 'Dark theme', 'Screener', 'Fib Retracement', 'RSI', 'XAUUSD'].map(
+                  (suggestion) => (
+                    <button
+                      key={suggestion}
+                      type="button"
+                      onClick={() => {
+                        setCategory('all');
+                        setQuery(suggestion);
+                        inputRef.current?.focus();
+                      }}
+                      className="rounded-full border border-tv-border bg-tv-surface2/70 px-2.5 py-1 text-[11px] font-medium text-tv-muted transition-colors hover:border-tv-blue/50 hover:text-tv-text"
+                    >
+                      {suggestion}
+                    </button>
+                  )
+                )}
+              </div>
             </div>
           ) : (
             sections.map((section) => (
-              <div key={section.title} className="mb-1.5">
-                <div className="px-5 pb-1 pt-2 text-[10.5px] font-semibold uppercase tracking-wider text-tv-muted">
-                  {section.title}
-                </div>
-                {section.items.map((item) => {
-                  runningIndex += 1;
-                  const idx = runningIndex;
-                  const isSelected = idx === selectedIndex;
-                  return (
+              <div key={section.title} className="mb-2">
+                <div className="flex items-center justify-between px-4 pb-1 pt-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-tv-muted/90">
+                    {section.title}
+                  </span>
+                  {section.title === 'RECENT SEARCH' && (
                     <button
-                      key={`${section.title}-${item.id}`}
-                      ref={(el) => {
-                        itemRefs.current[idx] = el;
-                      }}
                       type="button"
-                      onMouseEnter={() => setSelectedIndex(idx)}
-                      onClick={() => executeItem(item)}
-                      className={`flex w-full items-center justify-between gap-3 px-5 py-2 text-left text-[13.5px] transition-colors ${
-                        isSelected ? 'bg-tv-hover text-tv-text' : 'text-tv-text/90 hover:bg-tv-hover/60'
-                      }`}
+                      onClick={clearRecents}
+                      className="text-[10.5px] font-medium text-tv-muted transition-colors hover:text-tv-text"
                     >
-                      <div className="flex min-w-0 items-center gap-3">
-                        {item.kind === 'toggle' ? (
-                          <span
-                            className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] border transition-colors ${
-                              item.checked
-                                ? 'border-tv-text bg-tv-text text-tv-bg'
-                                : 'border-tv-muted/60 bg-transparent'
-                            }`}
-                          >
-                            {item.checked && <Check className="h-3.5 w-3.5 stroke-[2.75]" />}
-                          </span>
-                        ) : (
-                          <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center text-tv-muted">
-                            {item.icon}
-                          </span>
-                        )}
-                        <span className="truncate">{highlightMatch(item.label, query)}</span>
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-2">
-                        {item.active && (
-                          <span className="rounded bg-tv-blue/15 px-1.5 py-0.5 text-[10px] font-semibold text-tv-blue">
-                            Active
-                          </span>
-                        )}
-                        {item.shortcut && (
-                          <kbd className="rounded border border-tv-border bg-tv-surface2 px-1.5 py-0.5 font-mono text-[10px] text-tv-muted">
-                            {item.shortcut}
-                          </kbd>
-                        )}
-                      </div>
+                      Clear recent
                     </button>
-                  );
-                })}
+                  )}
+                </div>
+                <div className="space-y-0.5 px-2">
+                  {section.items.map((item) => {
+                    runningIndex += 1;
+                    const idx = runningIndex;
+                    const isSelected = idx === selectedIndex;
+                    const inWatchlist = item.watchlistSymbol
+                      ? watchlist.includes(item.watchlistSymbol)
+                      : false;
+
+                    return (
+                      <div
+                        key={`${section.title}-${item.id}`}
+                        ref={(el) => {
+                          itemRefs.current[idx] = el;
+                        }}
+                        role="button"
+                        tabIndex={-1}
+                        onMouseEnter={() => setSelectedIndex(idx)}
+                        onClick={() => executeItem(item)}
+                        className={`group flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-left transition-all ${
+                          isSelected
+                            ? 'bg-tv-blue/12 text-tv-text ring-1 ring-tv-blue/30'
+                            : 'text-tv-text/90 hover:bg-tv-hover/60'
+                        }`}
+                      >
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                          {item.kind === 'toggle' ? (
+                            <span
+                              className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] border transition-colors ${
+                                item.checked
+                                  ? 'border-tv-text bg-tv-text text-tv-bg'
+                                  : 'border-tv-muted/60 bg-transparent group-hover:border-tv-text/70'
+                              }`}
+                            >
+                              {item.checked && <Check className="h-3.5 w-3.5 stroke-[2.75]" />}
+                            </span>
+                          ) : (
+                            <span
+                              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors ${
+                                isSelected
+                                  ? 'bg-tv-blue/15 text-tv-blue'
+                                  : 'bg-tv-surface2/80 text-tv-muted group-hover:text-tv-text'
+                              }`}
+                            >
+                              {item.icon}
+                            </span>
+                          )}
+
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              <span className="truncate text-[13.5px] font-medium">
+                                {highlightMatch(item.label, query)}
+                              </span>
+                              {item.typeBadge && (
+                                <span className="shrink-0 rounded bg-tv-surface2 px-1.5 py-[1px] text-[9px] font-semibold uppercase tracking-wide text-tv-muted">
+                                  {item.typeBadge}
+                                </span>
+                              )}
+                            </div>
+                            {item.subtitle && (
+                              <div className="truncate text-[11px] text-tv-muted">
+                                {highlightMatch(item.subtitle, query)}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-2">
+                          {item.kind === 'toggle' && (
+                            <span
+                              className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                item.checked
+                                  ? 'bg-tv-green/15 text-tv-green'
+                                  : 'bg-tv-surface2 text-tv-muted'
+                              }`}
+                            >
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  item.checked ? 'bg-tv-green' : 'bg-tv-muted/50'
+                                }`}
+                              />
+                              {item.checked ? 'ON' : 'OFF'}
+                            </span>
+                          )}
+                          {item.badge && (
+                            <span className="rounded-md bg-tv-surface2 px-2 py-0.5 text-[10.5px] font-semibold text-tv-muted">
+                              {item.badge}
+                            </span>
+                          )}
+                          {item.active && (
+                            <span className="rounded-full bg-tv-blue/15 px-2 py-0.5 text-[10px] font-semibold text-tv-blue">
+                              Active
+                            </span>
+                          )}
+                          {item.shortcut && (
+                            <kbd className="rounded border border-tv-border bg-tv-surface2 px-1.5 py-0.5 font-mono text-[10px] text-tv-muted">
+                              {item.shortcut}
+                            </kbd>
+                          )}
+                          {item.onToggleWatchlist && (
+                            <button
+                              type="button"
+                              title={inWatchlist ? 'Remove from Watchlist' : 'Add to Watchlist'}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                item.onToggleWatchlist?.();
+                              }}
+                              className={`flex h-6 w-6 items-center justify-center rounded-md transition-colors ${
+                                inWatchlist
+                                  ? 'text-tv-green hover:bg-tv-hover hover:text-tv-red'
+                                  : 'text-tv-muted hover:bg-tv-hover hover:text-tv-text'
+                              }`}
+                            >
+                              {inWatchlist ? (
+                                <Check className="h-3.5 w-3.5" />
+                              ) : (
+                                <Plus className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                          )}
+                          {isSelected && (
+                            <span className="hidden text-tv-blue sm:inline-flex">
+                              <CornerDownLeft className="h-3.5 w-3.5" />
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             ))
           )}
+        </div>
+
+        {/* Footer Keyboard Hints Bar */}
+        <div className="flex items-center justify-between border-t border-tv-border/80 bg-tv-surface2/35 px-4 py-2 text-[11px] text-tv-muted">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="flex items-center gap-1">
+              <kbd className="rounded border border-tv-border bg-tv-bg px-1 py-[1px] font-mono text-[9.5px]">
+                ↑↓
+              </kbd>
+              Navigate
+            </span>
+            <span className="flex items-center gap-1">
+              <kbd className="rounded border border-tv-border bg-tv-bg px-1 py-[1px] font-mono text-[9.5px]">
+                ↵
+              </kbd>
+              Run / Toggle
+            </span>
+            <span className="hidden items-center gap-1 sm:flex">
+              <kbd className="rounded border border-tv-border bg-tv-bg px-1 py-[1px] font-mono text-[9.5px]">
+                Tab
+              </kbd>
+              Category
+            </span>
+            <span className="flex items-center gap-1">
+              <kbd className="rounded border border-tv-border bg-tv-bg px-1 py-[1px] font-mono text-[9.5px]">
+                Esc
+              </kbd>
+              Close
+            </span>
+          </div>
+          <span className="shrink-0 tabular-nums text-[10.5px] text-tv-muted/80">
+            {flatItems.length} {flatItems.length === 1 ? 'result' : 'results'}
+          </span>
         </div>
       </div>
     </div>
