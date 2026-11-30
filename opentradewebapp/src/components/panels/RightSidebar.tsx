@@ -296,7 +296,7 @@ function WatchlistAndDetailsView() {
           <div className="flex items-center gap-1">
             {loadingList && <Loader2 className="h-3.5 w-3.5 animate-spin text-tv-blue" />}
             <button
-              title="Search & Add Any Global Symbol (⌘K)"
+              title="Search & Add Any Global Symbol"
               onClick={() => setSymbolModalOpen(true)}
               className="rounded p-1 text-tv-muted hover:bg-tv-hover hover:text-tv-text"
             >

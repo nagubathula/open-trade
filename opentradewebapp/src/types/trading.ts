@@ -306,6 +306,7 @@ export interface ChartSettings {
   showGrid: boolean;
   showWatermark: boolean;
   showVolume: boolean;
+  showCountdown?: boolean;
   showBuySellButtons: boolean;
   showCrosshair: boolean;
   showOHLC: boolean;

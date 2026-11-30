@@ -2462,7 +2462,7 @@ export function TradingChart({
         )}
 
         {/* Live Candle Close Countdown Pill (TradingView right-edge style) */}
-        {countdownText && !replayActive && (
+        {countdownText && !replayActive && settings.showCountdown !== false && (
           <div
             title="Time remaining until current bar closes"
             className="pointer-events-none absolute right-[74px] top-2 z-20 flex items-center gap-1 rounded border border-tv-border bg-tv-surface2/90 px-1.5 py-0.5 text-[10.5px] font-medium text-tv-muted tabular-nums"

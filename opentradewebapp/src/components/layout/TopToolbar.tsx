@@ -88,6 +88,8 @@ export function TopToolbar() {
     rightPanelTab,
     setRightPanelTab,
     setSymbolModalOpen,
+    quickSearchModalOpen,
+    setQuickSearchModalOpen,
     setCompareModalOpen,
     setIndicatorsModalOpen,
     openAlertModalAtPrice,
@@ -186,7 +188,8 @@ export function TopToolbar() {
 
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setSymbolModalOpen(true);
+        setSymbolModalOpen(false);
+        setQuickSearchModalOpen(!quickSearchModalOpen);
         return;
       }
       if (inInput) return;
@@ -230,6 +233,8 @@ export function TopToolbar() {
     return () => window.removeEventListener('keydown', onKey);
   }, [
     setSymbolModalOpen,
+    quickSearchModalOpen,
+    setQuickSearchModalOpen,
     undoDrawing,
     setShortcutsModalOpen,
     setActiveTool,
@@ -399,7 +404,7 @@ export function TopToolbar() {
         {/* Symbol Search Button */}
         <button
           onClick={() => setSymbolModalOpen(true)}
-          title={`Symbol Search: ${symbol} (⌘K)`}
+          title={`Symbol Search: ${symbol} (Type anywhere)`}
           className="flex h-[30px] items-center gap-1.5 rounded px-2 font-bold tracking-tight text-tv-text transition-colors hover:bg-tv-hover"
         >
           <Search className="h-3.5 w-3.5 text-tv-muted" />
@@ -812,6 +817,33 @@ export function TopToolbar() {
         </div>
 
         <div className="mx-0.5 h-5 w-px bg-tv-border" />
+
+        {/* Quick Search — Search tool or function (⌘K) (Exact TradingView Icon) */}
+        <button
+          onClick={() => setQuickSearchModalOpen(true)}
+          title="Quick search (⌘K)"
+          className={`flex h-[30px] w-[30px] items-center justify-center rounded transition-colors ${
+            quickSearchModalOpen
+              ? 'bg-tv-hover text-tv-text'
+              : 'text-tv-muted hover:bg-tv-hover hover:text-tv-text'
+          }`}
+        >
+          <svg
+            viewBox="0 0 20 20"
+            className="h-[17px] w-[17px]"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.45"
+          >
+            <circle cx="8.8" cy="8.8" r="5.6" />
+            <path d="M13 13l4 4" strokeLinecap="round" />
+            <path
+              d="M9.4 5.6L6.9 9.2h2.2l-.5 2.8 2.6-3.6H9l.4-2.8z"
+              fill="currentColor"
+              stroke="none"
+            />
+          </svg>
+        </button>
 
         {/* Install PWA Quick Button (shown when installable & not yet installed) */}
         {canInstall && (

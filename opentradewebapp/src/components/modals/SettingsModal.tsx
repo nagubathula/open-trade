@@ -121,6 +121,11 @@ export function SettingsModal() {
                   checked={settings.showVolume}
                   onChange={(v) => updateSettings({ showVolume: v })}
                 />
+                <ToggleRow
+                  label="Countdown to Bar Close"
+                  checked={settings.showCountdown !== false}
+                  onChange={(v) => updateSettings({ showCountdown: v })}
+                />
                 <div className="border-t border-tv-border pt-3">
                   <div className="mb-1.5 flex items-center justify-between">
                     <span className="text-[11px] font-semibold uppercase tracking-wider text-tv-muted">

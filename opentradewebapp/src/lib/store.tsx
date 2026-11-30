@@ -129,6 +129,7 @@ export const DEFAULT_CHART_SETTINGS: ChartSettings = {
   showGrid: true,
   showWatermark: true,
   showVolume: true,
+  showCountdown: true,
   showBuySellButtons: true,
   showCrosshair: true,
   showOHLC: true,
@@ -692,6 +693,8 @@ interface TradingContextValue {
 
   symbolModalOpen: boolean;
   setSymbolModalOpen: (open: boolean) => void;
+  quickSearchModalOpen: boolean;
+  setQuickSearchModalOpen: (open: boolean) => void;
   compareModalOpen: boolean;
   setCompareModalOpen: (open: boolean) => void;
   indicatorsModalOpen: boolean;
@@ -949,6 +952,7 @@ export function TradingProvider({ children }: { children: React.ReactNode }) {
   const [bottomPanelTab, setBottomPanelTab] = useState<BottomPanelTab>('trading_panel');
 
   const [symbolModalOpen, setSymbolModalOpen] = useState(false);
+  const [quickSearchModalOpen, setQuickSearchModalOpen] = useState(false);
   const [compareModalOpen, setCompareModalOpen] = useState(false);
   const [indicatorsModalOpen, setIndicatorsModalOpen] = useState(false);
   const [alertModalOpen, setAlertModalOpen] = useState(false);
@@ -3483,6 +3487,8 @@ export function TradingProvider({ children }: { children: React.ReactNode }) {
     setBottomPanelTab,
     symbolModalOpen,
     setSymbolModalOpen,
+    quickSearchModalOpen,
+    setQuickSearchModalOpen,
     compareModalOpen,
     setCompareModalOpen,
     indicatorsModalOpen,

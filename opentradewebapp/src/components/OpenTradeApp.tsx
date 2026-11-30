@@ -13,6 +13,7 @@ import { RightSidebar } from './panels/RightSidebar';
 import { RightIconRail } from './panels/RightIconRail';
 import { BottomDockPanel } from './panels/BottomDockPanel';
 import { SymbolSearchModal } from './modals/SymbolSearchModal';
+import { QuickSearchModal } from './modals/QuickSearchModal';
 import { IndicatorsModal } from './modals/IndicatorsModal';
 import { AlertModal } from './modals/AlertModal';
 import { SettingsModal } from './modals/SettingsModal';
@@ -121,6 +122,7 @@ function SuperchartsShell() {
 
       {/* TradingView Modals & Toasts */}
       <SymbolSearchModal />
+      <QuickSearchModal onToggleZen={() => setZenMode((z) => !z)} />
       <IndicatorsModal />
       <IndicatorSettingsModal />
       <AboutIndicatorModal />

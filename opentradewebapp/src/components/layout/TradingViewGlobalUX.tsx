@@ -28,6 +28,7 @@ export function TradingViewGlobalUX({
     toggleOiProfile,
     symbolModalOpen,
     setSymbolModalOpen,
+    quickSearchModalOpen,
     indicatorsModalOpen,
     alertModalOpen,
     settingsModalOpen,
@@ -42,6 +43,7 @@ export function TradingViewGlobalUX({
 
   const anyModalOpen =
     symbolModalOpen ||
+    quickSearchModalOpen ||
     indicatorsModalOpen ||
     alertModalOpen ||
     settingsModalOpen ||

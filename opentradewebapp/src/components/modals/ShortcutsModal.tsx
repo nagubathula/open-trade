@@ -11,7 +11,7 @@ const SHORTCUT_GROUPS = [
       { keys: ['A–Z'], label: 'Type Anywhere to Search Any Symbol' },
       { keys: ['1–9'], label: 'Type Digits to Switch Timeframe' },
       { keys: ['Shift', 'F'], label: 'Toggle Zen Distraction-Free Mode' },
-      { keys: ['⌘', 'K'], label: 'Symbol Search (100,000+ global tickers)' },
+      { keys: ['⌘', 'K'], label: 'Quick Search (Search tool or function)' },
       { keys: ['Alt', 'G'], label: 'Go to Date' },
       { keys: ['Alt', 'R'], label: 'Reset Chart View (or Double-Click Chart)' },
       { keys: ['Alt', 'A'], label: 'Create Price Alert' },
