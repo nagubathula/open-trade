@@ -46,13 +46,13 @@ export function OiProfileToolbarControl() {
   const barLengthCandles = oiProfile.barLengthCandles || 20;
 
   useEffect(() => {
-    const onDown = (e: MouseEvent) => {
+    const onDown = (e: PointerEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setMenuOpen(false);
       }
     };
-    window.addEventListener('mousedown', onDown);
-    return () => window.removeEventListener('mousedown', onDown);
+    window.addEventListener('pointerdown', onDown);
+    return () => window.removeEventListener('pointerdown', onDown);
   }, []);
 
   // Keep expiry list fresh when popover is opened or OI Profile is enabled

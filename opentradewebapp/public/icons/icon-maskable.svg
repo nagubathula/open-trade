@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1A2030"/>
+      <stop offset="100%" stop-color="#0E121B"/>
+    </linearGradient>
+    <linearGradient id="trend" x1="120" y1="340" x2="392" y2="150" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2962FF"/>
+      <stop offset="100%" stop-color="#5B8DEF"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <!-- Safe-zone centered icon (80% scale for maskable adaptive icons) -->
+  <g transform="translate(51.2 51.2) scale(0.8)">
+    <line x1="146" y1="248" x2="146" y2="392" stroke="#089981" stroke-width="16" stroke-linecap="round"/>
+    <rect x="120" y="284" width="52" height="76" rx="10" fill="#089981"/>
+    <line x1="256" y1="194" x2="256" y2="352" stroke="#F23645" stroke-width="16" stroke-linecap="round"/>
+    <rect x="230" y="232" width="52" height="74" rx="10" fill="#F23645"/>
+    <line x1="366" y1="112" x2="366" y2="296" stroke="#089981" stroke-width="16" stroke-linecap="round"/>
+    <rect x="340" y="150" width="52" height="106" rx="10" fill="#089981"/>
+    <path d="M104 360 L204 298 L286 322 L404 142" stroke="url(#trend)" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="404" cy="142" r="20" fill="#2962FF" stroke="#E2E8F0" stroke-width="6"/>
+  </g>
+</svg>

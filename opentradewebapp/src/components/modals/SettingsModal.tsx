@@ -265,7 +265,7 @@ export function SettingsModal() {
                     </span>
                   </div>
                   <div className="text-[11px] text-tv-muted">
-                    Stocks, ETFs, SPX, NDX, DJI, VIX, Forex &amp; Commodities pull real OHLCV bars &amp; quotes from CNBC, TradingView Scanner, and Nasdaq with zero API key. Note: US stock markets tick actively Mon–Fri 9:30–16:00 ET (plus pre/post market).
+                    Stocks, ETFs, SPX, NDX, DJI, VIX, Forex &amp; Commodities pull real OHLCV bars &amp; quotes from CNBC, Nasdaq, and global market feeds with zero API key. Note: US stock markets tick actively Mon–Fri 9:30–16:00 ET (plus pre/post market).
                   </div>
                 </div>
 

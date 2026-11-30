@@ -116,7 +116,7 @@ export function IndicatorLegendActions({
 
   useEffect(() => {
     if (!menuOpen) return;
-    const onDown = (e: MouseEvent) => {
+    const onDown = (e: PointerEvent) => {
       const target = e.target as Node;
       if (
         menuRef.current &&
@@ -130,10 +130,10 @@ export function IndicatorLegendActions({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setMenuOpen(false);
     };
-    window.addEventListener('mousedown', onDown);
+    window.addEventListener('pointerdown', onDown);
     window.addEventListener('keydown', onKey);
     return () => {
-      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('pointerdown', onDown);
       window.removeEventListener('keydown', onKey);
     };
   }, [menuOpen]);
@@ -666,7 +666,7 @@ export function IndicatorLegendActions({
         className={`flex items-center gap-0.5 transition-opacity ${
           alwaysVisible || menuOpen
             ? 'opacity-100'
-            : 'opacity-0 group-hover:opacity-100'
+            : 'touch-reveal opacity-0 group-hover:opacity-100'
         }`}
       >
         <button

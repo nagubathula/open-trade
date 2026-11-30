@@ -207,9 +207,9 @@ export function OptionsPanel({
   const colMenuRef = useRef<HTMLDivElement>(null);
   const symPickerRef = useRef<HTMLDivElement>(null);
 
-  // Close popovers on outside click
+  // Close popovers on outside tap/click
   useEffect(() => {
-    const onDown = (e: MouseEvent) => {
+    const onDown = (e: PointerEvent) => {
       if (colMenuRef.current && !colMenuRef.current.contains(e.target as Node)) {
         setColMenuOpen(false);
       }
@@ -217,8 +217,8 @@ export function OptionsPanel({
         setSymbolPickerOpen(false);
       }
     };
-    window.addEventListener('mousedown', onDown);
-    return () => window.removeEventListener('mousedown', onDown);
+    window.addEventListener('pointerdown', onDown);
+    return () => window.removeEventListener('pointerdown', onDown);
   }, []);
 
   // Remote symbol search inside symbol selector dropdown
@@ -417,7 +417,9 @@ export function OptionsPanel({
             <span
               title={
                 chainData.isLive
-                  ? `Live option chain feed (${chainData.source.toUpperCase()})`
+                  ? chainData.source === 'tradingview'
+                    ? 'Live option chain feed'
+                    : `Live option chain feed (${chainData.source.toUpperCase()})`
                   : 'Black-Scholes quantitative model anchored to live spot price'
               }
               className={`rounded px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide ${
@@ -426,7 +428,11 @@ export function OptionsPanel({
                   : 'bg-tv-blue/15 text-tv-blue'
               }`}
             >
-              {chainData.isLive ? `LIVE · ${chainData.source}` : 'LIVE SPOT · BS'}
+              {chainData.isLive
+                ? chainData.source === 'tradingview'
+                  ? 'LIVE'
+                  : `LIVE · ${chainData.source}`
+                : 'LIVE SPOT · BS'}
             </span>
           )}
         </div>

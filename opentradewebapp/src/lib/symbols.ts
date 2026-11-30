@@ -1128,23 +1128,184 @@ export const SYMBOL_MAP: Record<string, SymbolInfo> = Object.fromEntries(
   SYMBOLS.map((s) => [s.symbol, s])
 );
 
+const BUILTIN_BY_TV: Record<string, SymbolInfo> = {};
+for (const s of SYMBOLS) {
+  if (s.tvSymbol) {
+    const [, tvTicker] = s.tvSymbol.toUpperCase().split(':');
+    const baseSym = s.symbol.replace(/\.(NS|BO)$/, '').toUpperCase();
+    // Only alias when the built-in symbol itself represents the same ticker & exchange
+    if (tvTicker === baseSym) {
+      BUILTIN_BY_TV[s.tvSymbol.toUpperCase()] = s;
+    }
+  }
+  if (s.binanceSymbol) {
+    BUILTIN_BY_TV[`BINANCE:${s.binanceSymbol.toUpperCase()}`] = s;
+  }
+}
+
+export function findBuiltinByTvSymbol(tvSymbol: string): SymbolInfo | undefined {
+  return BUILTIN_BY_TV[tvSymbol.trim().toUpperCase()];
+}
+
+const CUSTOM_SYMBOLS_STORAGE_KEY = 'opentrade_custom_symbols_v1';
 const CUSTOM_SYMBOLS: Record<string, SymbolInfo> = {};
+let customSymbolsHydrated = false;
+
+function hydrateCustomSymbolsOnce() {
+  if (customSymbolsHydrated || typeof window === 'undefined') return;
+  customSymbolsHydrated = true;
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_SYMBOLS_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Record<string, SymbolInfo>;
+    if (parsed && typeof parsed === 'object') {
+      for (const [k, v] of Object.entries(parsed)) {
+        if (v && typeof v === 'object' && typeof v.symbol === 'string') {
+          const upper = k.toUpperCase();
+          CUSTOM_SYMBOLS[upper] = v;
+          if (!SYMBOL_MAP[upper]) {
+            SYMBOL_MAP[upper] = v;
+          }
+        }
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function persistCustomSymbols() {
+  if (typeof window === 'undefined') return;
+  try {
+    const entries = Object.entries(CUSTOM_SYMBOLS);
+    const trimmed = entries.length > 300 ? entries.slice(-300) : entries;
+    window.localStorage.setItem(
+      CUSTOM_SYMBOLS_STORAGE_KEY,
+      JSON.stringify(Object.fromEntries(trimmed))
+    );
+  } catch {
+    // ignore quota errors
+  }
+}
 
 export function registerCustomSymbol(info: SymbolInfo) {
+  hydrateCustomSymbolsOnce();
   const key = info.symbol.toUpperCase();
-  CUSTOM_SYMBOLS[key] = info;
-  SYMBOL_MAP[key] = info;
+  const normalized: SymbolInfo = {
+    ...info,
+    symbol: key,
+    displaySymbol:
+      info.displaySymbol || (key.includes(':') ? key.slice(key.indexOf(':') + 1) : key),
+  };
+  CUSTOM_SYMBOLS[key] = normalized;
+  SYMBOL_MAP[key] = normalized;
+  persistCustomSymbols();
+}
+
+export function getDisplaySymbol(symbol: string): string {
+  const info = getSymbolInfo(symbol);
+  if (info.displaySymbol) return info.displaySymbol;
+  const idx = symbol.indexOf(':');
+  return idx >= 0 ? symbol.slice(idx + 1) : symbol;
+}
+
+function inferCnbcForRawTicker(rawTicker: string, exchangePrefix: string): string {
+  const sym = rawTicker.toUpperCase();
+  const ex = exchangePrefix.toUpperCase();
+  if (sym === 'XAUUSD' || sym === 'GOLD' || sym.startsWith('GOLD')) return '@GC.1';
+  if (sym === 'XAGUSD' || sym === 'SILVER' || sym.startsWith('SILVER')) return '@SI.1';
+  if (sym === 'USOIL' || sym === 'WTI' || sym === 'CL1!') return '@CL.1';
+  if (sym === 'UKOIL' || sym === 'BRENT') return '@LCO.1';
+  if (sym === 'EURUSD') return 'EUR=';
+  if (sym === 'GBPUSD') return 'GBP=';
+  if (sym === 'USDJPY') return 'JPY=';
+  if (sym === 'USDINR') return 'INR=';
+  if (sym === 'AUDUSD') return 'AUD=';
+  if (sym === 'USDCAD') return 'CAD=';
+  if (sym === 'USDCHF') return 'CHF=';
+  if (ex === 'NSE' || ex === 'BSE') {
+    if (sym === 'NIFTY') return '.NSEI';
+    if (sym === 'BANKNIFTY') return '.NSEBANK';
+    if (sym === 'SENSEX') return '.BSESN';
+    return `${sym}-IN`;
+  }
+  return sym;
 }
 
 export function getSymbolInfo(symbol: string): SymbolInfo {
+  hydrateCustomSymbolsOnce();
   const key = symbol.toUpperCase();
   if (SYMBOL_MAP[key]) return SYMBOL_MAP[key];
   if (CUSTOM_SYMBOLS[key]) return CUSTOM_SYMBOLS[key];
+
+  // Handle exchange-prefixed TradingView symbols like OANDA:XAUUSD, FX_IDC:XAUUSD, MCX:GOLD1!, VANTAGE:XAUUSD
+  const colonIdx = key.indexOf(':');
+  if (colonIdx > 0 && colonIdx < key.length - 1) {
+    const prefix = key.slice(0, colonIdx);
+    const rawTicker = key.slice(colonIdx + 1);
+    const isGoldOrMetal =
+      rawTicker === 'XAUUSD' ||
+      rawTicker === 'XAGUSD' ||
+      rawTicker.startsWith('GOLD') ||
+      rawTicker.startsWith('SILVER');
+    const isBinance = prefix === 'BINANCE' || prefix === 'BINANCEUS';
+    const isIndia = prefix === 'NSE' || prefix === 'BSE' || prefix === 'MCX';
+    const isFx =
+      !isGoldOrMetal &&
+      (prefix === 'FX' ||
+        prefix === 'FX_IDC' ||
+        prefix === 'OANDA' ||
+        prefix === 'FOREXCOM') &&
+      rawTicker.length === 6;
+
+    const category: SymbolInfo['category'] = isGoldOrMetal
+      ? rawTicker.includes('!') || prefix === 'MCX'
+        ? 'futures'
+        : 'commodities'
+      : isBinance
+      ? 'crypto'
+      : isFx
+      ? 'forex'
+      : 'stocks';
+
+    const decimals = isFx
+      ? rawTicker.includes('JPY')
+        ? 3
+        : 5
+      : rawTicker === 'XAGUSD'
+      ? 3
+      : 2;
+
+    const synth: SymbolInfo = {
+      symbol: key,
+      displaySymbol: rawTicker,
+      name: rawTicker,
+      exchange: prefix,
+      category,
+      basePrice: 100,
+      decimals,
+      volatility: 0.015,
+      avgVolume: 5000000,
+      marketCap: '—',
+      sector: `${prefix} · ${category.toUpperCase()}`,
+      color: isGoldOrMetal ? '#EAB308' : isIndia ? '#FF9933' : '#2962FF',
+      yahooSymbol:
+        prefix === 'NSE' ? `${rawTicker}.NS` : prefix === 'BSE' ? `${rawTicker}.BO` : rawTicker,
+      tvSymbol: key,
+      cnbcSymbol: inferCnbcForRawTicker(rawTicker, prefix),
+      binanceSymbol: isBinance && !rawTicker.includes('.P') ? rawTicker : undefined,
+      nasdaqAssetClass: 'stocks',
+    };
+    CUSTOM_SYMBOLS[key] = synth;
+    SYMBOL_MAP[key] = synth;
+    return synth;
+  }
 
   const isIndia = key.endsWith('.NS') || key.endsWith('.BO');
   const base = key.replace(/\.(NS|BO)$/, '');
   const synth: SymbolInfo = {
     symbol: key,
+    displaySymbol: key,
     name: base,
     exchange: isIndia ? 'NSE' : 'NASDAQ',
     category: key.endsWith('USD') && key.length >= 6 && !key.includes('.') ? 'crypto' : 'stocks',

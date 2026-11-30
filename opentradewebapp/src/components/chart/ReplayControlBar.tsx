@@ -81,24 +81,26 @@ export function ReplayControlBar({ visibleChartCount }: { visibleChartCount: num
 
   if (!replayActive) return null;
 
-  const startDrag = (e: React.MouseEvent) => {
+  const startDrag = (e: React.PointerEvent) => {
     e.preventDefault();
     const startX = e.clientX;
     const startY = e.clientY;
     const origX = offset.x;
     const origY = offset.y;
-    const onMove = (ev: MouseEvent) => {
+    const onMove = (ev: PointerEvent) => {
       setOffset({
         x: origX + (ev.clientX - startX),
         y: origY + (ev.clientY - startY),
       });
     };
     const onUp = () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
     };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   };
 
   const activeTs = replayPickMode
@@ -118,9 +120,9 @@ export function ReplayControlBar({ visibleChartCount }: { visibleChartCount: num
     >
       {/* Drag Handle */}
       <div
-        onMouseDown={startDrag}
+        onPointerDown={startDrag}
         title="Drag Replay Toolbar"
-        className="flex cursor-grab items-center text-tv-muted hover:text-tv-text active:cursor-grabbing"
+        className="flex cursor-grab touch-none items-center p-1 text-tv-muted hover:text-tv-text active:cursor-grabbing"
       >
         <GripVertical className="h-4 w-4" />
       </div>

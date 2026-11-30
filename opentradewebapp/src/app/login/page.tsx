@@ -3,12 +3,14 @@
 import React, { Suspense, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
+import { usePwa } from '@/lib/pwa';
 import {
   Activity,
   AlertCircle,
   BarChart3,
   CheckCircle2,
   Cloud,
+  Download,
   Eye,
   EyeOff,
   KeyRound,
@@ -27,6 +29,7 @@ function LoginPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const configured = isSupabaseConfigured();
+  const { canInstall, triggerInstall } = usePwa();
 
   const nextPath = useMemo(() => {
     const raw = searchParams.get('next');
@@ -178,7 +181,7 @@ function LoginPageContent() {
   };
 
   return (
-    <div className="relative flex h-screen w-screen items-center justify-center overflow-y-auto bg-[#131722] px-4 py-8 text-[#D1D4DC]">
+    <div className="pwa-safe-shell relative flex h-[100dvh] w-screen items-center justify-center overflow-y-auto bg-[#131722] px-4 py-8 text-[#D1D4DC]">
       {/* Subtle trading grid background */}
       <div
         className="pointer-events-none fixed inset-0 opacity-[0.07]"
@@ -257,23 +260,47 @@ function LoginPageContent() {
             </div>
           </div>
 
-          <div className="mt-8 flex items-center gap-2 border-t border-[#2A2E39] pt-4 text-[11px] text-[#787B86]">
-            <ShieldCheck className="h-4 w-4 text-[#089981]" />
-            <span>Authenticated access enforced via Supabase Auth</span>
+          <div className="mt-8 flex items-center justify-between gap-2 border-t border-[#2A2E39] pt-4 text-[11px] text-[#787B86]">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-[#089981]" />
+              <span>Authenticated access enforced via Supabase Auth</span>
+            </div>
+            {canInstall && (
+              <button
+                type="button"
+                onClick={() => triggerInstall()}
+                className="flex shrink-0 items-center gap-1 rounded-md border border-[#2962FF]/40 bg-[#2962FF]/15 px-2.5 py-1 text-[11px] font-semibold text-[#5B8DEF] transition-colors hover:bg-[#2962FF]/25"
+              >
+                <Download className="h-3 w-3" />
+                Install App
+              </button>
+            )}
           </div>
         </div>
 
         {/* Right Auth Form Panel */}
         <div className="flex flex-col justify-center p-6 sm:p-8 md:col-span-7">
-          {/* Mobile Brand Header */}
-          <div className="mb-5 flex items-center gap-2.5 md:hidden">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#2962FF] text-xs font-extrabold text-white">
-              OT
+          {/* Mobile / Tablet Brand Header */}
+          <div className="mb-5 flex items-center justify-between gap-2.5 md:hidden">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#2962FF] text-xs font-extrabold text-white">
+                OT
+              </div>
+              <div>
+                <div className="text-sm font-bold text-white">OpenTrade</div>
+                <div className="text-[11px] text-[#787B86]">Sign in required to enter platform</div>
+              </div>
             </div>
-            <div>
-              <div className="text-sm font-bold text-white">OpenTrade</div>
-              <div className="text-[11px] text-[#787B86]">Sign in required to enter platform</div>
-            </div>
+            {canInstall && (
+              <button
+                type="button"
+                onClick={() => triggerInstall()}
+                className="flex items-center gap-1.5 rounded-lg border border-[#2962FF]/40 bg-[#2962FF]/15 px-3 py-1.5 text-xs font-semibold text-[#5B8DEF] transition-colors hover:bg-[#2962FF]/25"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Install App
+              </button>
+            )}
           </div>
 
           <div className="mb-5">
@@ -532,7 +559,7 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex h-screen w-screen items-center justify-center bg-[#131722] text-xs text-[#787B86]">
+        <div className="pwa-safe-shell flex h-[100dvh] w-screen items-center justify-center bg-[#131722] text-xs text-[#787B86]">
           Loading sign in...
         </div>
       }

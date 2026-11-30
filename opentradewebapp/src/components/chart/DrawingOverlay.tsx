@@ -288,21 +288,22 @@ export function DrawingOverlay({
     ]
   );
 
-  const getLocalCoords = (e: React.MouseEvent) => {
+  const getLocalCoords = (e: React.PointerEvent | React.MouseEvent) => {
     const rect = svgRef.current?.getBoundingClientRect();
     if (!rect) return { x: 0, y: 0 };
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   };
 
-  const handleSvgMouseDown = (e: React.MouseEvent<SVGSVGElement>) => {
-    if (e.button !== 0) return;
+  const handleSvgPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!e.isPrimary) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     const { x, y } = getLocalCoords(e);
     if (x > plotWidth || y > plotHeight) return;
     const pt = fromXY(x, y);
     if (!pt) return;
 
     if (!isDrawingMode) {
-      // Clicked empty canvas -> deselect
+      // Clicked/tapped empty canvas -> deselect
       if (e.target === svgRef.current) {
         setSelectedDrawingId(null);
       }
@@ -353,6 +354,11 @@ export function DrawingOverlay({
     }
 
     if (activeTool === 'brush' || activeTool === 'highlighter') {
+      try {
+        svgRef.current?.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
       setIsBrushDown(true);
       setDraftPoints([pt]);
       return;
@@ -360,6 +366,11 @@ export function DrawingOverlay({
 
     // Zoom-in box drag tool
     if (activeTool === 'zoom_in') {
+      try {
+        svgRef.current?.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
       setIsBrushDown(true);
       setDraftPoints([pt]);
       setHoverPoint(pt);
@@ -404,7 +415,8 @@ export function DrawingOverlay({
     }
   };
 
-  const handleSvgMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
+  const handleSvgPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!e.isPrimary) return;
     const { x, y } = getLocalCoords(e);
     const pt = fromXY(x, y);
     if (!pt) return;
@@ -437,7 +449,16 @@ export function DrawingOverlay({
     }
   };
 
-  const handleSvgMouseUp = () => {
+  const handleSvgPointerUp = (e?: React.PointerEvent<SVGSVGElement>) => {
+    if (e) {
+      try {
+        if (svgRef.current?.hasPointerCapture(e.pointerId)) {
+          svgRef.current.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // ignore
+      }
+    }
     if (dragState) {
       setDragState(null);
       return;
@@ -484,11 +505,13 @@ export function DrawingOverlay({
   };
 
   const startDragDrawing = (
-    e: React.MouseEvent,
+    e: React.PointerEvent,
     drawing: DrawingObject,
     mode: 'move' | 'handle',
     handleIndex?: number
   ) => {
+    if (!e.isPrimary) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.stopPropagation();
     if (activeTool === 'eraser') {
       deleteDrawing(drawing.id);
@@ -500,6 +523,11 @@ export function DrawingOverlay({
     const { x, y } = getLocalCoords(e);
     const pt = fromXY(x, y);
     if (!pt) return;
+    try {
+      svgRef.current?.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
     setDragState({
       drawingId: drawing.id,
       mode,
@@ -520,25 +548,31 @@ export function DrawingOverlay({
       : {
           className: activeTool === 'eraser' ? 'cursor-pointer' : 'cursor-move',
           pointerEvents: 'stroke' as const,
-          onMouseDown: (e: React.MouseEvent) => startDragDrawing(e, d, 'move'),
+          onPointerDown: (e: React.PointerEvent) => startDragDrawing(e, d, 'move'),
         };
 
     const renderHandles = () =>
       isSelected &&
       !d.locked &&
       pts.map((p, idx) => (
-        <circle
+        <g
           key={idx}
-          cx={p.x}
-          cy={p.y}
-          r={4.5}
-          fill="#FFFFFF"
-          stroke="#2962FF"
-          strokeWidth={2}
           className="cursor-grab"
           pointerEvents="all"
-          onMouseDown={(e) => startDragDrawing(e, d, 'handle', idx)}
-        />
+          style={{ touchAction: 'none' }}
+          onPointerDown={(e) => startDragDrawing(e, d, 'handle', idx)}
+        >
+          {/* Generous invisible hit circle for fingertips & Apple Pencil */}
+          <circle cx={p.x} cy={p.y} r={18} fill="transparent" />
+          <circle
+            cx={p.x}
+            cy={p.y}
+            r={5.5}
+            fill="#FFFFFF"
+            stroke="#2962FF"
+            strokeWidth={2}
+          />
+        </g>
       ));
 
     // 1. Horizontal Line / Horizontal Ray
@@ -554,7 +588,7 @@ export function DrawingOverlay({
             x2={x2}
             y2={p0.y}
             stroke="transparent"
-            strokeWidth={12}
+            strokeWidth={20}
             {...interactiveProps}
           />
           <line
@@ -604,7 +638,7 @@ export function DrawingOverlay({
             x2={p0.x}
             y2={plotHeight}
             stroke="transparent"
-            strokeWidth={12}
+            strokeWidth={20}
             {...interactiveProps}
           />
           <line
@@ -652,7 +686,7 @@ export function DrawingOverlay({
             x2={x2}
             y2={y2}
             stroke="transparent"
-            strokeWidth={12}
+            strokeWidth={20}
             {...interactiveProps}
           />
           <line
@@ -690,7 +724,7 @@ export function DrawingOverlay({
             fillOpacity={0.12}
             pointerEvents={isDraft ? 'none' : 'all'}
             className="cursor-move"
-            onMouseDown={(e) => !isDraft && startDragDrawing(e, d, 'move')}
+            onPointerDown={(e) => !isDraft && startDragDrawing(e, d, 'move')}
           />
           <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={d.color} strokeWidth={d.lineWidth} />
           <line x1={a2.x} y1={a2.y} x2={b2.x} y2={b2.y} stroke={d.color} strokeWidth={d.lineWidth} />
@@ -744,7 +778,7 @@ export function DrawingOverlay({
                     fill={lvl.bg}
                     pointerEvents={isDraft ? 'none' : 'all'}
                     className="cursor-move"
-                    onMouseDown={(e) => !isDraft && startDragDrawing(e, d, 'move')}
+                    onPointerDown={(e) => !isDraft && startDragDrawing(e, d, 'move')}
                   />
                 )}
                 <line
@@ -796,7 +830,7 @@ export function DrawingOverlay({
             strokeDasharray={dash}
             pointerEvents={isDraft ? 'none' : 'all'}
             className="cursor-move"
-            onMouseDown={(e) => !isDraft && startDragDrawing(e, d, 'move')}
+            onPointerDown={(e) => !isDraft && startDragDrawing(e, d, 'move')}
           />
           {renderHandles()}
         </g>
@@ -824,7 +858,7 @@ export function DrawingOverlay({
             strokeDasharray={dash}
             pointerEvents={isDraft ? 'none' : 'all'}
             className="cursor-move"
-            onMouseDown={(e) => !isDraft && startDragDrawing(e, d, 'move')}
+            onPointerDown={(e) => !isDraft && startDragDrawing(e, d, 'move')}
           />
           {renderHandles()}
         </g>
@@ -845,7 +879,7 @@ export function DrawingOverlay({
             strokeDasharray={dash}
             pointerEvents={isDraft ? 'none' : 'all'}
             className="cursor-move"
-            onMouseDown={(e) => !isDraft && startDragDrawing(e, d, 'move')}
+            onPointerDown={(e) => !isDraft && startDragDrawing(e, d, 'move')}
           />
           {renderHandles()}
         </g>
@@ -892,7 +926,7 @@ export function DrawingOverlay({
           key={d.id}
           pointerEvents={isDraft ? 'none' : 'all'}
           className="cursor-move"
-          onMouseDown={(e) => !isDraft && startDragDrawing(e, d, 'move')}
+          onPointerDown={(e) => !isDraft && startDragDrawing(e, d, 'move')}
         >
           {d.type !== 'text' && (
             <rect
@@ -954,7 +988,7 @@ export function DrawingOverlay({
             strokeWidth={1}
             pointerEvents={isDraft ? 'none' : 'all'}
             className="cursor-move"
-            onMouseDown={(e) => !isDraft && startDragDrawing(e, d, 'move')}
+            onPointerDown={(e) => !isDraft && startDragDrawing(e, d, 'move')}
           />
           {/* Loss zone */}
           <rect
@@ -967,7 +1001,7 @@ export function DrawingOverlay({
             strokeWidth={1}
             pointerEvents={isDraft ? 'none' : 'all'}
             className="cursor-move"
-            onMouseDown={(e) => !isDraft && startDragDrawing(e, d, 'move')}
+            onPointerDown={(e) => !isDraft && startDragDrawing(e, d, 'move')}
           />
           {/* Entry midline */}
           <line
@@ -1026,7 +1060,7 @@ export function DrawingOverlay({
             strokeWidth={1}
             pointerEvents={isDraft ? 'none' : 'all'}
             className="cursor-move"
-            onMouseDown={(e) => !isDraft && startDragDrawing(e, d, 'move')}
+            onPointerDown={(e) => !isDraft && startDragDrawing(e, d, 'move')}
           />
           {/* Cross axes inside measure box */}
           <line x1={x} y1={y + h / 2} x2={x + w} y2={y + h / 2} stroke={boxColor} strokeDasharray="3 3" opacity={0.6} />
@@ -1144,7 +1178,7 @@ export function DrawingOverlay({
           key={d.id}
           pointerEvents={isDraft ? 'none' : 'all'}
           className="cursor-move"
-          onMouseDown={(e) => !isDraft && startDragDrawing(e, d, 'move')}
+          onPointerDown={(e) => !isDraft && startDragDrawing(e, d, 'move')}
         >
           {d.type === 'arrow_up' && (
             <path
@@ -1299,7 +1333,7 @@ export function DrawingOverlay({
             points={pts.map((p) => `${p.x},${p.y}`).join(' ')}
             fill="none"
             stroke="transparent"
-            strokeWidth={12}
+            strokeWidth={20}
             {...interactiveProps}
           />
           <polyline
@@ -1348,7 +1382,7 @@ export function DrawingOverlay({
             strokeDasharray={d.type === 'zoom_in' ? '4 2' : undefined}
             pointerEvents={isDraft ? 'none' : 'all'}
             className="cursor-move"
-            onMouseDown={(e) => !isDraft && startDragDrawing(e, d, 'move')}
+            onPointerDown={(e) => !isDraft && startDragDrawing(e, d, 'move')}
           />
           {d.type !== 'zoom_in' && (
             <>
@@ -1422,10 +1456,12 @@ export function DrawingOverlay({
         }`}
         style={{
           pointerEvents: isDrawingMode || dragState ? 'all' : 'none',
+          touchAction: isDrawingMode || dragState ? 'none' : undefined,
         }}
-        onMouseDown={handleSvgMouseDown}
-        onMouseMove={handleSvgMouseMove}
-        onMouseUp={handleSvgMouseUp}
+        onPointerDown={handleSvgPointerDown}
+        onPointerMove={handleSvgPointerMove}
+        onPointerUp={handleSvgPointerUp}
+        onPointerCancel={handleSvgPointerUp}
       >
         <defs>
           <clipPath id={`clip-plot-${paneId}-${symbol}`}>
@@ -1487,7 +1523,7 @@ export function DrawingOverlay({
 
       {/* TradingView Floating Drawing Properties Toolbar (Active Pane Only) */}
       {isActive && (selectedDrawing || isDrawingMode) && (
-        <div className="tv-popover absolute left-1/2 top-2 z-20 flex -translate-x-1/2 items-center gap-1.5 rounded-md px-2 py-1 text-xs">
+        <div className="tv-popover no-scrollbar absolute left-1/2 top-2 z-20 flex max-w-[calc(100%-16px)] -translate-x-1/2 items-center gap-1.5 overflow-x-auto rounded-md px-2 py-1.5 text-xs">
           {/* Color Swatches */}
           <div className="flex items-center gap-1 border-r border-tv-border pr-2">
             {DRAWING_COLORS.map((c) => {

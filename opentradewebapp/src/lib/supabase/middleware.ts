@@ -8,7 +8,7 @@ const realtimeTransport =
     ? WebSocket
     : (EdgeNoopWebSocket as unknown as typeof WebSocket);
 
-const PUBLIC_PATHS = ['/login', '/auth/callback', '/reset-password'];
+const PUBLIC_PATHS = ['/login', '/auth/callback', '/reset-password', '/offline', '/manifest.webmanifest', '/sw.js'];
 
 const MARKET_API_PREFIXES = [
   '/api/klines',

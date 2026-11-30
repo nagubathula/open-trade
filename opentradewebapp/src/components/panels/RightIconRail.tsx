@@ -61,7 +61,7 @@ export function RightIconRail() {
   };
 
   return (
-    <aside className="flex w-[44px] shrink-0 flex-col items-center justify-between border-l border-tv-border bg-tv-surface py-1.5">
+    <aside className="no-scrollbar relative z-40 flex w-[44px] shrink-0 flex-col items-center justify-between overflow-y-auto border-l border-tv-border bg-tv-surface py-1.5">
       <div className="flex flex-col items-center gap-1">
         {RAIL_ITEMS.map((item) => {
           const isActive = rightPanelOpen && rightPanelTab === item.id;
@@ -70,7 +70,7 @@ export function RightIconRail() {
               key={item.id}
               title={item.label}
               onClick={() => handleClick(item.id)}
-              className={`relative flex h-[34px] w-[34px] items-center justify-center rounded transition-colors ${
+              className={`relative flex h-[36px] w-[36px] shrink-0 items-center justify-center rounded-md transition-colors ${
                 isActive
                   ? 'bg-tv-blue/15 text-tv-blue'
                   : 'text-tv-muted hover:bg-tv-hover hover:text-tv-text'

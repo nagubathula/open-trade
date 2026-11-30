@@ -314,7 +314,7 @@ export function ChartStylePicker({
   return (
     <div className="relative flex items-center">
       {/* Pinned Favorite Chart Style Icons (Exact TradingView Toolbar UX) */}
-      <div className="hidden items-center gap-0.5 sm:flex">
+      <div className="hidden items-center gap-0.5 lg:flex">
         {toolbarButtons.map((ct) => {
           const isSelected = ct.id === chartType;
           return (
@@ -338,12 +338,12 @@ export function ChartStylePicker({
         })}
       </div>
 
-      {/* Compact single-icon fallback on very narrow screens */}
+      {/* Compact single-icon fallback on tablets & narrow screens */}
       <button
         type="button"
         onClick={onToggle}
         title={`Chart Style: ${activeMeta.label}`}
-        className="flex h-[30px] items-center gap-0.5 rounded px-1.5 text-tv-text transition-colors hover:bg-tv-hover sm:hidden"
+        className="flex h-[30px] items-center gap-0.5 rounded px-1.5 text-tv-text transition-colors hover:bg-tv-hover lg:hidden"
       >
         {activeMeta.icon}
         <ChevronDown className="h-3 w-3 text-tv-muted" />
@@ -354,7 +354,7 @@ export function ChartStylePicker({
         type="button"
         onClick={onToggle}
         title="All Chart Styles"
-        className={`hidden h-[30px] w-[20px] items-center justify-center rounded transition-colors sm:flex ${
+        className={`hidden h-[30px] w-[20px] items-center justify-center rounded transition-colors lg:flex ${
           isOpen
             ? 'bg-tv-hover text-tv-text'
             : 'text-tv-muted hover:bg-tv-hover hover:text-tv-text'
@@ -415,8 +415,8 @@ export function ChartStylePicker({
                           ? 'text-tv-bg opacity-100'
                           : 'text-tv-text opacity-95'
                         : isSelected
-                        ? 'text-tv-bg/60 opacity-0 group-hover:opacity-100'
-                        : 'text-tv-muted opacity-0 group-hover:opacity-100 hover:text-tv-text'
+                        ? 'touch-reveal text-tv-bg/60 opacity-0 group-hover:opacity-100'
+                        : 'touch-reveal text-tv-muted opacity-0 group-hover:opacity-100 hover:text-tv-text'
                     }`}
                   >
                     <Star

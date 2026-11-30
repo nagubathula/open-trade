@@ -24,7 +24,7 @@ interface LiveQuoteResult {
 export async function POST(request: NextRequest) {
   try {
     const body = (await request.json()) as { items?: QuoteRequestItem[] };
-    const items = Array.isArray(body?.items) ? body.items.slice(0, 50) : [];
+    const items = Array.isArray(body?.items) ? body.items.slice(0, 150) : [];
     if (items.length === 0) {
       return NextResponse.json({ quotes: {} });
     }

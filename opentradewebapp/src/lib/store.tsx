@@ -292,7 +292,7 @@ export const INDICATOR_CATALOG: IndicatorCatalogItem[] = [
     defaultColor: '#089981',
     secondaryColor: '#F23645',
     defaultParams: {},
-    description: 'TradingView Premium: Auto-detects Engulfing, Hammer, Shooting Star, Morning/Evening Star.',
+    description: 'Auto-detects Engulfing, Hammer, Shooting Star, Morning/Evening Star.',
   },
   {
     type: 'AUTO_SR',
@@ -303,7 +303,7 @@ export const INDICATOR_CATALOG: IndicatorCatalogItem[] = [
     defaultColor: '#2962FF',
     secondaryColor: '#F23645',
     defaultParams: { lookback: 8 },
-    description: 'TradingView Premium: Automatically maps institutional swing resistance & support levels.',
+    description: 'Automatically maps institutional swing resistance & support levels.',
   },
   {
     type: 'RSI',
@@ -939,8 +939,10 @@ export function TradingProvider({ children }: { children: React.ReactNode }) {
   const [backtestResult, setBacktestResult] = useState<BacktestResult | null>(null);
   const [showStrategyMarkers, setShowStrategyMarkers] = useState<boolean>(false);
 
-  // Panels & Modals
-  const [rightPanelOpen, setRightPanelOpen] = useState(true);
+  // Panels & Modals (start with right sidebar collapsed on narrow/tablet screens so the chart gets full width)
+  const [rightPanelOpen, setRightPanelOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
   const [rightPanelTab, setRightPanelTab] = useState<RightPanelTab>('watchlist');
   const [bottomPanelOpen, setBottomPanelOpen] = useState(false);
   const [bottomPanelMaximized, setBottomPanelMaximized] = useState(false);
@@ -1149,7 +1151,7 @@ export function TradingProvider({ children }: { children: React.ReactNode }) {
     hydratedRef.current = true;
   }, [applyPersistedWorkspace]);
 
-  // Apply dark/light class to documentElement
+  // Apply dark/light class to documentElement and sync PWA status bar theme-color
   useEffect(() => {
     const root = document.documentElement;
     if (theme === 'dark') {
@@ -1159,6 +1161,14 @@ export function TradingProvider({ children }: { children: React.ReactNode }) {
       root.classList.add('light');
       root.classList.remove('dark');
     }
+    const color = theme === 'dark' ? '#131722' : '#ffffff';
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]:not([media])');
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.name = 'theme-color';
+      document.head.appendChild(meta);
+    }
+    meta.content = color;
   }, [theme]);
 
   // Build unified snapshot for both localStorage and Supabase cloud persistence
@@ -1474,7 +1484,7 @@ export function TradingProvider({ children }: { children: React.ReactNode }) {
         'Data Feed Updated',
         cleaned
           ? 'Connecting Finnhub real-time stock WebSocket...'
-          : 'Finnhub WebSocket disabled (using CNBC/TradingView/Nasdaq live feed)',
+          : 'Finnhub WebSocket disabled (using built-in live market feed)',
         'info'
       );
     },
@@ -1914,7 +1924,7 @@ export function TradingProvider({ children }: { children: React.ReactNode }) {
 
     const refreshAllQuotes = async () => {
       const allSyms = Array.from(
-        new Set([...SYMBOLS.map((s) => s.symbol), ...watchlistRef.current, symbolRef.current])
+        new Set([symbolRef.current, ...watchlistRef.current, ...SYMBOLS.map((s) => s.symbol)])
       );
       const batch = await fetchLiveQuotesBatch(allSyms);
       if (cancelled) return;

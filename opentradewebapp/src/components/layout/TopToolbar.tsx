@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/lib/auth';
+import { usePwa } from '@/lib/pwa';
 import { INDICATOR_TEMPLATES, useTrading } from '@/lib/store';
 import {
   buildTimeframe,
@@ -10,6 +11,7 @@ import {
   TimeframeUnit,
 } from '@/lib/timeframes';
 import { getLayoutDefinition } from '@/lib/layouts';
+import { getDisplaySymbol } from '@/lib/symbols';
 import { LayoutPickerPopover, LayoutWireframeIcon } from './LayoutPickerPopover';
 import { OiProfileToolbarControl } from './OiProfileToolbarControl';
 import { ChartStylePicker } from './ChartStylePicker';
@@ -115,6 +117,8 @@ export function TopToolbar() {
     signOut,
   } = useAuth();
 
+  const { canInstall, triggerInstall } = usePwa();
+
   const displayName =
     profile?.full_name ||
     (user?.user_metadata?.full_name as string) ||
@@ -163,13 +167,13 @@ export function TopToolbar() {
   const activeTfInFavorites = favoriteTimeframes.includes(timeframe);
 
   useEffect(() => {
-    const onDocClick = (e: MouseEvent) => {
+    const onDocPointerDown = (e: PointerEvent) => {
       if (barRef.current && !barRef.current.contains(e.target as Node)) {
         setOpenMenu(null);
       }
     };
-    document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
+    document.addEventListener('pointerdown', onDocPointerDown);
+    return () => document.removeEventListener('pointerdown', onDocPointerDown);
   }, []);
 
   // Global TradingView Keyboard Shortcuts
@@ -301,6 +305,26 @@ export function TopToolbar() {
                   Sign In / Create Account
                 </button>
               )}
+              {canInstall && (
+                <button
+                  onClick={async () => {
+                    setOpenMenu(null);
+                    const res = await triggerInstall();
+                    if (res === 'accepted') {
+                      pushToast('App Installed', 'OpenTrade has been added to your device', 'success');
+                    }
+                  }}
+                  className="mt-1 flex w-full items-center justify-between px-3 py-1.5 font-medium text-tv-blue hover:bg-tv-hover"
+                >
+                  <span className="flex items-center gap-2">
+                    <Download className="h-3.5 w-3.5" />
+                    Install OpenTrade App
+                  </span>
+                  <span className="rounded bg-tv-blue/15 px-1.5 py-0.5 text-[9px] font-bold">
+                    PWA
+                  </span>
+                </button>
+              )}
               <button
                 onClick={() => {
                   toggleTheme();
@@ -375,11 +399,11 @@ export function TopToolbar() {
         {/* Symbol Search Button */}
         <button
           onClick={() => setSymbolModalOpen(true)}
-          title="Symbol Search (⌘K)"
+          title={`Symbol Search: ${symbol} (⌘K)`}
           className="flex h-[30px] items-center gap-1.5 rounded px-2 font-bold tracking-tight text-tv-text transition-colors hover:bg-tv-hover"
         >
           <Search className="h-3.5 w-3.5 text-tv-muted" />
-          <span>{symbol}</span>
+          <span>{getDisplaySymbol(symbol)}</span>
         </button>
 
         {/* Compare / Add Symbol */}
@@ -395,7 +419,7 @@ export function TopToolbar() {
 
         {/* Timeframe Quick Selector */}
         <div className="relative flex items-center">
-          <div className="hidden items-center sm:flex">
+          <div className="hidden items-center lg:flex">
             {favoriteTimeframes.map((tf) => (
               <button
                 key={tf}
@@ -426,7 +450,7 @@ export function TopToolbar() {
             title="All Time Intervals"
             className="flex h-[30px] items-center gap-0.5 rounded px-1.5 text-tv-muted transition-colors hover:bg-tv-hover hover:text-tv-text"
           >
-            <span className="font-semibold text-tv-blue sm:hidden">{timeframe}</span>
+            <span className="font-semibold text-tv-blue lg:hidden">{timeframe}</span>
             <ChevronDown className="h-3.5 w-3.5" />
           </button>
 
@@ -470,7 +494,7 @@ export function TopToolbar() {
                                   e.stopPropagation();
                                   removeCustomTimeframe(item.value);
                                 }}
-                                className="rounded p-0.5 text-tv-muted opacity-0 transition-opacity hover:text-tv-red group-hover:opacity-100"
+                                className="touch-reveal rounded p-0.5 text-tv-muted opacity-0 transition-opacity hover:text-tv-red group-hover:opacity-100"
                               >
                                 <X className="h-3 w-3" />
                               </button>
@@ -788,6 +812,23 @@ export function TopToolbar() {
         </div>
 
         <div className="mx-0.5 h-5 w-px bg-tv-border" />
+
+        {/* Install PWA Quick Button (shown when installable & not yet installed) */}
+        {canInstall && (
+          <button
+            onClick={async () => {
+              const res = await triggerInstall();
+              if (res === 'accepted') {
+                pushToast('App Installed', 'OpenTrade has been added to your device', 'success');
+              }
+            }}
+            title="Install OpenTrade App"
+            className="flex h-[30px] items-center gap-1 rounded border border-tv-blue/35 bg-tv-blue/10 px-2 text-xs font-semibold text-tv-blue transition-colors hover:bg-tv-blue/20"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span className="hidden md:inline">Install</span>
+          </button>
+        )}
 
         {/* Theme Quick Switch */}
         <button

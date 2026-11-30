@@ -51,7 +51,7 @@ export default function ResetPasswordPage() {
   };
 
   return (
-    <div className="flex h-screen w-full items-center justify-center overflow-y-auto bg-tv-bg p-4 text-tv-text">
+    <div className="pwa-safe-shell flex h-[100dvh] w-full items-center justify-center overflow-y-auto bg-tv-bg p-4 text-tv-text">
       <div className="tv-popover my-auto w-full max-w-md rounded-xl p-6">
         <div className="mb-5 flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-tv-blue/15 text-tv-blue">

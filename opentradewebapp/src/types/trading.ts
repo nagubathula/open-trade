@@ -1,4 +1,14 @@
-export type AssetCategory = 'crypto' | 'stocks' | 'indices' | 'forex' | 'commodities';
+export type AssetCategory =
+  | 'crypto'
+  | 'stocks'
+  | 'funds'
+  | 'futures'
+  | 'indices'
+  | 'forex'
+  | 'commodities'
+  | 'bonds'
+  | 'economy'
+  | 'options';
 
 export type BuiltInTimeframe =
   | '1s'
@@ -116,6 +126,7 @@ export type IndicatorType =
 
 export interface SymbolInfo {
   symbol: string;
+  displaySymbol?: string;
   name: string;
   exchange: string;
   category: AssetCategory;
@@ -133,6 +144,13 @@ export interface SymbolInfo {
   nasdaqAssetClass?: 'stocks' | 'etf' | 'index';
   peRatio?: string;
   divYield?: string;
+  logoUrl?: string;
+  logoUrl2?: string;
+  sourceLogoUrl?: string;
+  rawType?: string;
+  typespecs?: string[];
+  currencyCode?: string;
+  country?: string;
 }
 
 export interface TickerQuote {

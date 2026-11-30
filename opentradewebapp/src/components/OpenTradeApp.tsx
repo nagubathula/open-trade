@@ -61,10 +61,12 @@ function ToastStack() {
 
 function SuperchartsShell() {
   const [zenMode, setZenMode] = useState(false);
-  const [showFavoritesBar, setShowFavoritesBar] = useState(true);
+  const [showFavoritesBar, setShowFavoritesBar] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-tv-bg text-tv-text">
+    <div className="pwa-safe-shell flex h-[100dvh] w-screen flex-col overflow-hidden bg-tv-bg text-tv-text">
       {/* Zone 1: Top Header Toolbar */}
       {!zenMode && <TopToolbar />}
 
@@ -146,7 +148,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
 
   if (loading || !user) {
     return (
-      <div className="flex h-screen w-screen flex-col items-center justify-center gap-3 bg-[#131722] text-[#D1D4DC]">
+      <div className="pwa-safe-shell flex h-[100dvh] w-screen flex-col items-center justify-center gap-3 bg-[#131722] text-[#D1D4DC]">
         <div className="flex items-center gap-2.5">
           <div className="h-7 w-7 animate-pulse rounded-full bg-[#2962FF]" />
           <span className="text-lg font-bold tracking-tight">OpenTrade</span>

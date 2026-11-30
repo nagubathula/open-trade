@@ -52,13 +52,13 @@ export function BottomTimeBar() {
       setTzQuery('');
       return;
     }
-    const onDown = (e: MouseEvent) => {
+    const onDown = (e: PointerEvent) => {
       if (tzRef.current && !tzRef.current.contains(e.target as Node)) {
         setTzMenuOpen(false);
       }
     };
-    window.addEventListener('mousedown', onDown);
-    return () => window.removeEventListener('mousedown', onDown);
+    window.addEventListener('pointerdown', onDown);
+    return () => window.removeEventListener('pointerdown', onDown);
   }, [tzMenuOpen]);
 
   const currentShortName = getTimezoneShortName(timezone, resolvedTimezone);
@@ -143,7 +143,7 @@ export function BottomTimeBar() {
   return (
     <div className="flex h-[30px] w-full shrink-0 items-center justify-between border-t border-tv-border bg-tv-surface px-2 text-[11.5px] text-tv-muted">
       {/* Left: Quick Date Ranges */}
-      <div className="flex items-center gap-0.5 overflow-x-auto">
+      <div className="no-scrollbar flex items-center gap-0.5 overflow-x-auto">
         {RANGES.map((r) => (
           <button
             key={r}

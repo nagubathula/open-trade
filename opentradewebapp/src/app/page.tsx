@@ -7,7 +7,7 @@ const OpenTradeApp = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-screen w-screen flex-col items-center justify-center gap-3 bg-[#131722] text-[#D1D4DC]">
+      <div className="pwa-safe-shell flex h-[100dvh] w-screen flex-col items-center justify-center gap-3 bg-[#131722] text-[#D1D4DC]">
         <div className="flex items-center gap-2.5">
           <div className="h-7 w-7 animate-pulse rounded-full bg-[#2962FF]" />
           <span className="text-lg font-bold tracking-tight">OpenTrade</span>

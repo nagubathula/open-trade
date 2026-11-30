@@ -363,6 +363,7 @@ export function TradingChart({
         fontFamily:
           '-apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif',
         fontSize: 11,
+        attributionLogo: false,
       },
       grid: {
         vertLines: {
@@ -421,6 +422,10 @@ export function TradingChart({
         axisPressedMouseMove: true,
         mouseWheel: true,
         pinch: true,
+      },
+      kineticScroll: {
+        touch: true,
+        mouse: false,
       },
     });
 
@@ -1627,33 +1632,73 @@ export function TradingChart({
     }
   }, [snapshotSeq, isPrimary, pane.symbol, pane.timeframe, pushToast]);
 
-  // Right-click context menu handler
-  const handleContextMenu = (e: React.MouseEvent) => {
-    e.preventDefault();
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const openContextMenuAt = (clientX: number, clientY: number) => {
     const rect = mainContainerRef.current?.getBoundingClientRect();
     if (!rect || !mainSeriesRef.current) return;
-    const y = e.clientY - rect.top;
+    const y = clientY - rect.top;
     const price = mainSeriesRef.current.coordinateToPrice(y);
     setContextMenu({
-      x: Math.min(e.clientX - rect.left, rect.width - 210),
-      y: Math.min(e.clientY - rect.top, rect.height - 220),
+      x: Math.max(8, Math.min(clientX - rect.left, rect.width - 210)),
+      y: Math.max(8, Math.min(clientY - rect.top, rect.height - 220)),
       price: price !== null ? Number(Number(price).toFixed(decimals)) : quote?.price ?? 0,
     });
   };
 
-  // Close context & price-axis menus on outside click
+  // Right-click context menu handler
+  const handleContextMenu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    openContextMenuAt(e.clientX, e.clientY);
+  };
+
+  const cancelLongPress = () => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressStartRef.current = null;
+  };
+
+  useEffect(() => cancelLongPress, []);
+
+  // Close context & price-axis menus on outside tap/click
   useEffect(() => {
     if (!contextMenu && !axisMenu) return;
     const close = () => {
       setContextMenu(null);
       setAxisMenu(null);
     };
-    window.addEventListener('click', close);
-    return () => window.removeEventListener('click', close);
+    window.addEventListener('pointerdown', close);
+    return () => window.removeEventListener('pointerdown', close);
   }, [contextMenu, axisMenu]);
 
+  // Resolve timestamp from local X coordinate (used by mouse hover & touch tap in Replay Pick Mode)
+  const resolveReplayTimestampAtX = (x: number, rectWidth: number): number | null => {
+    if (!chartRef.current || paneCandles.length === 0) return null;
+    const plotW = Math.max(10, rectWidth - 68);
+    if (x < 0 || x > plotW) return null;
+    const rawT = chartRef.current.timeScale().coordinateToTime(x);
+    if (rawT !== null) return Number(rawT);
+    const logical = chartRef.current.timeScale().coordinateToLogical(x);
+    if (logical !== null) {
+      const idx = Math.max(0, Math.min(paneCandles.length - 1, Math.round(Number(logical))));
+      return paneCandles[idx].time;
+    }
+    return null;
+  };
+
   // Track cursor Y for '+' price-axis button AND cursor X timestamp for Synchronized Replay Cut-Line!
-  const handlePlotMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+  const handlePlotPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (longPressStartRef.current) {
+      const dx = e.clientX - longPressStartRef.current.x;
+      const dy = e.clientY - longPressStartRef.current.y;
+      if (Math.hypot(dx, dy) > 10) {
+        cancelLongPress();
+      }
+    }
+
     if (!mainContainerRef.current || !chartRef.current) return;
     const rect = mainContainerRef.current.getBoundingClientRect();
     const x = e.clientX - rect.left;
@@ -1661,19 +1706,8 @@ export function TradingChart({
 
     // Broadcast hovered timestamp across ALL charts when in TradingView Replay Pick Mode
     if (replayPickMode && paneCandles.length > 0) {
-      const plotW = Math.max(10, rect.width - 68);
-      if (x >= 0 && x <= plotW) {
-        const rawT = chartRef.current.timeScale().coordinateToTime(x);
-        if (rawT !== null) {
-          setReplayHoverTimestamp(Number(rawT));
-        } else {
-          const logical = chartRef.current.timeScale().coordinateToLogical(x);
-          if (logical !== null) {
-            const idx = Math.max(0, Math.min(paneCandles.length - 1, Math.round(Number(logical))));
-            setReplayHoverTimestamp(paneCandles[idx].time);
-          }
-        }
-      }
+      const ts = resolveReplayTimestampAtX(x, rect.width);
+      if (ts !== null) setReplayHoverTimestamp(ts);
       return;
     }
 
@@ -1685,6 +1719,32 @@ export function TradingChart({
     const p = mainSeriesRef.current.coordinateToPrice(y);
     if (p !== null && Number.isFinite(Number(p))) {
       setAxisPlus({ y, price: Number(Number(p).toFixed(decimals)) });
+    }
+  };
+
+  const handlePlotPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (replayPickMode && mainContainerRef.current) {
+      const rect = mainContainerRef.current.getBoundingClientRect();
+      const ts = resolveReplayTimestampAtX(e.clientX - rect.left, rect.width);
+      if (ts !== null) {
+        e.stopPropagation();
+        setReplayHoverTimestamp(ts);
+        selectReplayTimestamp(ts);
+        return;
+      }
+    }
+
+    // Touch long-press (500ms stationary hold) opens chart context menu on tablets/touchscreens
+    if (e.pointerType === 'touch' && e.isPrimary) {
+      cancelLongPress();
+      const cx = e.clientX;
+      const cy = e.clientY;
+      longPressStartRef.current = { x: cx, y: cy };
+      longPressTimerRef.current = setTimeout(() => {
+        openContextMenuAt(cx, cy);
+        longPressTimerRef.current = null;
+        longPressStartRef.current = null;
+      }, 500);
     }
   };
 
@@ -1740,8 +1800,14 @@ export function TradingChart({
           replayPickMode ? 'cursor-crosshair' : ''
         }`}
         onContextMenu={handleContextMenu}
-        onMouseMove={handlePlotMouseMove}
-        onMouseLeave={() => setAxisPlus(null)}
+        onPointerDown={handlePlotPointerDown}
+        onPointerMove={handlePlotPointerMove}
+        onPointerUp={cancelLongPress}
+        onPointerCancel={cancelLongPress}
+        onPointerLeave={() => {
+          cancelLongPress();
+          setAxisPlus(null);
+        }}
         onClick={(e) => {
           if (replayPickMode && replayHoverTimestamp !== null) {
             e.stopPropagation();
@@ -1752,7 +1818,7 @@ export function TradingChart({
           if (!replayPickMode) chartRef.current?.timeScale().fitContent();
         }}
       >
-        <div ref={mainContainerRef} className="h-full w-full" />
+        <div ref={mainContainerRef} className="h-full w-full touch-none" />
 
         {/* Clean Live Data Loading Overlay (never shows fake candles) */}
         {isChartLoading && paneCandles.length === 0 && (
@@ -1885,12 +1951,12 @@ export function TradingChart({
           const plotH = Math.max(80, dims.height - 26);
           const dividerY = Math.round(plotH * (1 - hPct / 100));
 
-          const startVolResize = (e: React.MouseEvent) => {
+          const startVolResize = (e: React.PointerEvent) => {
             e.preventDefault();
             e.stopPropagation();
             const startY = e.clientY;
             const startPct = hPct;
-            const onMove = (ev: MouseEvent) => {
+            const onMove = (ev: PointerEvent) => {
               const deltaPx = startY - ev.clientY;
               const deltaPct = (deltaPx / plotH) * 100;
               const nextPct = Math.max(8, Math.min(38, Math.round(startPct + deltaPct)));
@@ -1899,19 +1965,21 @@ export function TradingChart({
               });
             };
             const onUp = () => {
-              window.removeEventListener('mousemove', onMove);
-              window.removeEventListener('mouseup', onUp);
+              window.removeEventListener('pointermove', onMove);
+              window.removeEventListener('pointerup', onUp);
+              window.removeEventListener('pointercancel', onUp);
             };
-            window.addEventListener('mousemove', onMove);
-            window.addEventListener('mouseup', onUp);
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', onUp);
+            window.addEventListener('pointercancel', onUp);
           };
 
           return (
             <div
-              onMouseDown={startVolResize}
-              style={{ top: dividerY - 3, right: 68 }}
+              onPointerDown={startVolResize}
+              style={{ top: dividerY - 6, right: 68 }}
               title={`Drag to resize Volume height (${hPct}%) · Or use Settings -> Separate Pane`}
-              className="group/volsep absolute left-0 z-[8] flex h-[7px] cursor-row-resize items-center"
+              className="group/volsep absolute left-0 z-[8] flex h-[13px] cursor-row-resize touch-none items-center"
             >
               <div className="h-px w-full bg-tv-border/45 transition-colors group-hover/volsep:h-[2px] group-hover/volsep:bg-tv-blue/80" />
               <span className="pointer-events-none absolute right-2 -top-3.5 hidden rounded bg-tv-surface2/95 px-1.5 py-0.5 text-[9.5px] font-semibold text-tv-blue shadow group-hover/volsep:inline-block tabular-nums">
@@ -2304,6 +2372,7 @@ export function TradingChart({
         {/* Quick Action Popover for Price-Axis '+' Button */}
         {axisMenu && (
           <div
+            onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
             style={{
               top: Math.max(12, Math.min(dims.height - 165, axisMenu.y - 20)),
@@ -2509,11 +2578,12 @@ export function TradingChart({
           </div>
         )}
 
-        {/* Right-Click TradingView Context Menu */}
+        {/* Right-Click / Long-Press TradingView Context Menu */}
         {contextMenu && (
           <div
             className="tv-popover absolute z-40 w-52 rounded-md py-1 text-xs"
             style={{ left: contextMenu.x, top: contextMenu.y }}
+            onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
           >
             <button
@@ -2792,19 +2862,21 @@ function SubIndicatorPane({
   const [paneHeight, setPaneHeight] = useState<number>(128);
   const [collapsed, setCollapsed] = useState<boolean>(false);
 
-  const startResize = (e: React.MouseEvent) => {
+  const startResize = (e: React.PointerEvent) => {
     e.preventDefault();
     const startY = e.clientY;
     const startH = paneHeight;
-    const onMove = (ev: MouseEvent) => {
+    const onMove = (ev: PointerEvent) => {
       setPaneHeight(Math.max(76, Math.min(340, startH + (startY - ev.clientY))));
     };
     const onUp = () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
     };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   };
 
   useEffect(() => {
@@ -2823,6 +2895,7 @@ function SubIndicatorPane({
         fontFamily:
           '-apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif',
         fontSize: 10,
+        attributionLogo: false,
       },
       grid: {
         vertLines: {
@@ -3175,12 +3248,14 @@ function SubIndicatorPane({
       {/* Drag Resize Handle for Sub-Indicator Pane */}
       {!effectiveCollapsed && (
         <div
-          onMouseDown={startResize}
+          onPointerDown={startResize}
           title="Drag to resize indicator pane"
-          className="absolute left-0 right-0 top-0 z-20 h-1 cursor-row-resize transition-colors hover:bg-tv-blue"
-        />
+          className="absolute -top-1.5 left-0 right-0 z-20 flex h-3 cursor-row-resize touch-none items-center"
+        >
+          <div className="h-[2px] w-full bg-transparent transition-colors hover:bg-tv-blue" />
+        </div>
       )}
-      <div ref={containerRef} className={effectiveCollapsed ? 'hidden' : 'h-full w-full'} />
+      <div ref={containerRef} className={effectiveCollapsed ? 'hidden' : 'h-full w-full touch-none'} />
       <div className="pointer-events-auto group absolute left-2.5 top-1 z-10 flex items-center gap-1.5 rounded border border-transparent px-1.5 py-0.5 text-[11px] transition-colors hover:border-tv-blue/80 hover:bg-tv-surface2/95">
         <span
           className="font-semibold"

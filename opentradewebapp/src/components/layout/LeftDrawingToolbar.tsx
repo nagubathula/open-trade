@@ -331,16 +331,17 @@ export function LeftDrawingToolbar({
   });
 
   const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const [menuTop, setMenuTop] = useState<number>(48);
   const barRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const onDocClick = (e: MouseEvent) => {
+    const onDocPointerDown = (e: PointerEvent) => {
       if (barRef.current && !barRef.current.contains(e.target as Node)) {
         setOpenMenu(null);
       }
     };
-    document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
+    document.addEventListener('pointerdown', onDocPointerDown);
+    return () => document.removeEventListener('pointerdown', onDocPointerDown);
   }, []);
 
   const selectTool = (groupId: string, toolId: DrawingToolType) => {
@@ -367,13 +368,25 @@ export function LeftDrawingToolbar({
     }
   };
 
-  const togglePopover = (key: string) =>
-    setOpenMenu((curr) => (curr === key ? null : key));
+  const togglePopover = (key: string, el?: HTMLElement | null, estimatedHeight = 260) => {
+    setOpenMenu((curr) => {
+      if (curr === key) return null;
+      if (el && typeof window !== 'undefined') {
+        const rect = el.getBoundingClientRect();
+        const clampedTop = Math.max(
+          44,
+          Math.min(window.innerHeight - estimatedHeight, rect.top)
+        );
+        setMenuTop(clampedTop);
+      }
+      return key;
+    });
+  };
 
   return (
     <aside
       ref={barRef}
-      className="relative z-20 flex w-[50px] shrink-0 flex-col items-center justify-between border-r border-tv-border bg-tv-surface py-1.5"
+      className="no-scrollbar relative z-20 flex w-[50px] shrink-0 flex-col items-center justify-between overflow-y-auto border-r border-tv-border bg-tv-surface py-1.5"
     >
       {/* Top + Middle + Control Stack */}
       <div className="flex flex-col items-center gap-[3px]">
@@ -388,9 +401,16 @@ export function LeftDrawingToolbar({
           return (
             <div key={group.id} className="group relative flex items-center">
               <button
-                title={currentTool.label}
-                onClick={() => setActiveTool(currentTool.id)}
-                className={`flex h-[34px] w-[36px] items-center justify-center rounded-lg transition-colors ${
+                title={`${currentTool.label}${hasSubmenu ? ' (tap again for more tools)' : ''}`}
+                onClick={(e) => {
+                  if (isGroupActive && hasSubmenu) {
+                    togglePopover(group.id, e.currentTarget, group.items.length * 32 + 44);
+                  } else {
+                    setActiveTool(currentTool.id);
+                    setOpenMenu(null);
+                  }
+                }}
+                className={`flex h-[36px] w-[38px] items-center justify-center rounded-lg transition-colors ${
                   isGroupActive
                     ? 'bg-tv-hover text-tv-text'
                     : 'text-tv-muted hover:bg-tv-hover/70 hover:text-tv-text'
@@ -404,9 +424,9 @@ export function LeftDrawingToolbar({
                   title={`More ${group.title}`}
                   onClick={(e) => {
                     e.stopPropagation();
-                    togglePopover(group.id);
+                    togglePopover(group.id, e.currentTarget, group.items.length * 32 + 44);
                   }}
-                  className="absolute bottom-0.5 right-0 flex h-3 w-2.5 items-center justify-center text-tv-muted opacity-0 transition-opacity hover:text-tv-text group-hover:opacity-100"
+                  className="touch-reveal-subtle absolute bottom-0 right-0 flex h-4 w-3.5 items-end justify-end p-0.5 text-tv-muted opacity-0 transition-opacity hover:text-tv-text group-hover:opacity-100"
                 >
                   <svg viewBox="0 0 6 6" className="h-1.5 w-1.5" fill="currentColor">
                     <path d="M6 0v6H0z" />
@@ -415,7 +435,10 @@ export function LeftDrawingToolbar({
               )}
 
               {openMenu === group.id && (
-                <div className="tv-popover absolute left-[46px] top-0 z-50 w-60 rounded-lg py-1.5 text-xs">
+                <div
+                  style={{ top: menuTop }}
+                  className="tv-popover fixed left-[54px] z-50 max-h-[calc(100dvh-56px)] w-60 overflow-y-auto rounded-lg py-1.5 text-xs"
+                >
                   <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-tv-muted">
                     {group.title}
                   </div>
@@ -426,7 +449,7 @@ export function LeftDrawingToolbar({
                       <div
                         key={item.id}
                         onClick={() => selectTool(group.id, item.id)}
-                        className={`group/row mx-1 flex cursor-pointer items-center justify-between rounded px-2.5 py-1.5 transition-colors ${
+                        className={`group/row mx-1 flex cursor-pointer items-center justify-between rounded px-2.5 py-2 transition-colors ${
                           isSel
                             ? 'bg-tv-text text-tv-bg font-semibold'
                             : 'text-tv-text hover:bg-tv-hover'
@@ -452,7 +475,7 @@ export function LeftDrawingToolbar({
                               e.stopPropagation();
                               toggleFavoriteTool(item.id);
                             }}
-                            className={`rounded p-0.5 transition-opacity ${
+                            className={`touch-reveal rounded p-1 transition-opacity ${
                               isFav
                                 ? isSel
                                   ? 'text-tv-bg opacity-100'
@@ -476,8 +499,8 @@ export function LeftDrawingToolbar({
         <div className="group relative flex items-center">
           <button
             title={`Sticker / Icon (${activeSticker})`}
-            onClick={() => togglePopover('stickers')}
-            className={`flex h-[34px] w-[36px] items-center justify-center rounded-lg transition-colors ${
+            onClick={(e) => togglePopover('stickers', e.currentTarget, 220)}
+            className={`flex h-[36px] w-[38px] items-center justify-center rounded-lg transition-colors ${
               activeTool === 'sticker'
                 ? 'bg-tv-hover text-tv-text'
                 : 'text-tv-muted hover:bg-tv-hover/70 hover:text-tv-text'
@@ -491,7 +514,10 @@ export function LeftDrawingToolbar({
           </button>
 
           {openMenu === 'stickers' && (
-            <div className="tv-popover absolute left-[46px] top-0 z-50 w-[212px] rounded-lg p-2.5 text-xs">
+            <div
+              style={{ top: menuTop }}
+              className="tv-popover fixed left-[54px] z-50 w-[212px] rounded-lg p-2.5 text-xs"
+            >
               <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-tv-muted">
                 Chart Icons & Stickers
               </div>
@@ -504,7 +530,7 @@ export function LeftDrawingToolbar({
                       setActiveTool('sticker');
                       setOpenMenu(null);
                     }}
-                    className={`flex h-8 w-8 items-center justify-center rounded text-base transition-colors hover:bg-tv-hover ${
+                    className={`flex h-9 w-9 items-center justify-center rounded text-base transition-colors hover:bg-tv-hover ${
                       activeTool === 'sticker' && activeSticker === emoji
                         ? 'bg-tv-blue/20 ring-1 ring-tv-blue'
                         : ''
@@ -525,8 +551,8 @@ export function LeftDrawingToolbar({
         <div className="group relative flex items-center">
           <button
             title="Smart Chart Tools (Auto Fib, Auto S&R, Patterns, OI Profile)"
-            onClick={() => togglePopover('smart')}
-            className={`flex h-[34px] w-[36px] items-center justify-center rounded-lg transition-colors ${
+            onClick={(e) => togglePopover('smart', e.currentTarget, 190)}
+            className={`flex h-[36px] w-[38px] items-center justify-center rounded-lg transition-colors ${
               openMenu === 'smart' || Boolean(autoSrInd) || Boolean(autoPatInd)
                 ? 'bg-tv-hover text-tv-text'
                 : 'text-tv-muted hover:bg-tv-hover/70 hover:text-tv-text'
@@ -536,7 +562,10 @@ export function LeftDrawingToolbar({
           </button>
 
           {openMenu === 'smart' && (
-            <div className="tv-popover absolute left-[46px] top-0 z-50 w-56 rounded-lg py-1.5 text-xs">
+            <div
+              style={{ top: menuTop }}
+              className="tv-popover fixed left-[54px] z-50 w-56 rounded-lg py-1.5 text-xs"
+            >
               <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-tv-muted">
                 Smart Chart Tools
               </div>
@@ -618,9 +647,9 @@ export function LeftDrawingToolbar({
             title="Zoom Options"
             onClick={(e) => {
               e.stopPropagation();
-              togglePopover('zoom');
+              togglePopover('zoom', e.currentTarget, 110);
             }}
-            className="absolute bottom-0.5 right-0 flex h-3 w-2.5 items-center justify-center text-tv-muted opacity-0 transition-opacity hover:text-tv-text group-hover:opacity-100"
+            className="touch-reveal-subtle absolute bottom-0 right-0 flex h-4 w-3.5 items-end justify-end p-0.5 text-tv-muted opacity-0 transition-opacity hover:text-tv-text group-hover:opacity-100"
           >
             <svg viewBox="0 0 6 6" className="h-1.5 w-1.5" fill="currentColor">
               <path d="M6 0v6H0z" />
@@ -628,7 +657,10 @@ export function LeftDrawingToolbar({
           </button>
 
           {openMenu === 'zoom' && (
-            <div className="tv-popover absolute left-[46px] top-0 z-50 w-44 rounded-lg py-1 text-xs">
+            <div
+              style={{ top: menuTop }}
+              className="tv-popover fixed left-[54px] z-50 w-44 rounded-lg py-1 text-xs"
+            >
               <button
                 onClick={() => {
                   setActiveTool('zoom_in');
@@ -678,9 +710,9 @@ export function LeftDrawingToolbar({
             title="Magnet Strength"
             onClick={(e) => {
               e.stopPropagation();
-              togglePopover('magnet');
+              togglePopover('magnet', e.currentTarget, 150);
             }}
-            className={`absolute bottom-0.5 right-0 flex h-3 w-2.5 items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 ${
+            className={`touch-reveal-subtle absolute bottom-0 right-0 flex h-4 w-3.5 items-end justify-end p-0.5 opacity-0 transition-opacity group-hover:opacity-100 ${
               settings.magnetMode ? 'text-tv-bg/80' : 'text-tv-muted hover:text-tv-text'
             }`}
           >
@@ -690,7 +722,10 @@ export function LeftDrawingToolbar({
           </button>
 
           {openMenu === 'magnet' && (
-            <div className="tv-popover absolute left-[46px] top-0 z-50 w-48 rounded-lg py-1.5 text-xs">
+            <div
+              style={{ top: menuTop }}
+              className="tv-popover fixed left-[54px] z-50 w-48 rounded-lg py-1.5 text-xs"
+            >
               <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-tv-muted">
                 Magnet Mode
               </div>
@@ -785,9 +820,9 @@ export function LeftDrawingToolbar({
             title="Hide Options"
             onClick={(e) => {
               e.stopPropagation();
-              togglePopover('hide');
+              togglePopover('hide', e.currentTarget, 190);
             }}
-            className={`absolute bottom-0.5 right-0 flex h-3 w-2.5 items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 ${
+            className={`touch-reveal-subtle absolute bottom-0 right-0 flex h-4 w-3.5 items-end justify-end p-0.5 opacity-0 transition-opacity group-hover:opacity-100 ${
               anyHidden ? 'text-tv-bg/80' : 'text-tv-muted hover:text-tv-text'
             }`}
           >
@@ -797,7 +832,10 @@ export function LeftDrawingToolbar({
           </button>
 
           {openMenu === 'hide' && (
-            <div className="tv-popover absolute left-[46px] top-0 z-50 w-52 rounded-lg py-1.5 text-xs">
+            <div
+              style={{ top: menuTop }}
+              className="tv-popover fixed left-[54px] z-50 w-52 rounded-lg py-1.5 text-xs"
+            >
               <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-tv-muted">
                 Hide Options
               </div>
@@ -873,9 +911,9 @@ export function LeftDrawingToolbar({
             title="Drawing Sync Mode"
             onClick={(e) => {
               e.stopPropagation();
-              togglePopover('sync_draw');
+              togglePopover('sync_draw', e.currentTarget, 120);
             }}
-            className={`absolute bottom-0.5 right-0 flex h-3 w-2.5 items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 ${
+            className={`touch-reveal-subtle absolute bottom-0 right-0 flex h-4 w-3.5 items-end justify-end p-0.5 opacity-0 transition-opacity group-hover:opacity-100 ${
               syncDrawings ? 'text-tv-bg/80' : 'text-tv-muted hover:text-tv-text'
             }`}
           >
@@ -885,7 +923,10 @@ export function LeftDrawingToolbar({
           </button>
 
           {openMenu === 'sync_draw' && (
-            <div className="tv-popover absolute left-[46px] top-0 z-50 w-48 rounded-lg py-1.5 text-xs">
+            <div
+              style={{ top: menuTop }}
+              className="tv-popover fixed left-[54px] z-50 w-48 rounded-lg py-1.5 text-xs"
+            >
               <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-tv-muted">
                 Drawing Sync
               </div>
@@ -919,14 +960,17 @@ export function LeftDrawingToolbar({
         <div className="group relative flex items-center">
           <button
             title={`Remove Objects (${drawingCount} drawings)`}
-            onClick={() => togglePopover('trash')}
-            className="flex h-[34px] w-[36px] items-center justify-center rounded-lg text-tv-muted transition-colors hover:bg-tv-hover/70 hover:text-tv-red"
+            onClick={(e) => togglePopover('trash', e.currentTarget, 140)}
+            className="flex h-[36px] w-[38px] items-center justify-center rounded-lg text-tv-muted transition-colors hover:bg-tv-hover/70 hover:text-tv-red"
           >
             <Trash2 className="h-[17px] w-[17px]" />
           </button>
 
           {openMenu === 'trash' && (
-            <div className="tv-popover absolute left-[46px] top-0 z-50 w-56 rounded-lg py-1.5 text-xs">
+            <div
+              style={{ top: menuTop }}
+              className="tv-popover fixed left-[54px] z-50 w-56 rounded-lg py-1.5 text-xs"
+            >
               <button
                 onClick={() => {
                   clearDrawingsForSymbol(symbol);
@@ -996,6 +1040,17 @@ export function FloatingFavoritesBar({ visible }: { visible: boolean }) {
   const { favoriteTools, activeTool, setActiveTool } = useTrading();
   const [pos, setPos] = useState({ x: 76, y: 124 });
 
+  useEffect(() => {
+    const clampOnResize = () => {
+      setPos((p) => ({
+        x: Math.max(54, Math.min(window.innerWidth - 220, p.x)),
+        y: Math.max(44, Math.min(window.innerHeight - 90, p.y)),
+      }));
+    };
+    window.addEventListener('resize', clampOnResize);
+    return () => window.removeEventListener('resize', clampOnResize);
+  }, []);
+
   if (!visible || favoriteTools.length === 0) return null;
 
   const allTools: ToolOption[] = [
@@ -1009,24 +1064,26 @@ export function FloatingFavoritesBar({ visible }: { visible: boolean }) {
 
   if (items.length === 0) return null;
 
-  const startDrag = (e: React.MouseEvent) => {
+  const startDrag = (e: React.PointerEvent) => {
     e.preventDefault();
     const startX = e.clientX;
     const startY = e.clientY;
     const origX = pos.x;
     const origY = pos.y;
-    const onMove = (ev: MouseEvent) => {
+    const onMove = (ev: PointerEvent) => {
       setPos({
-        x: Math.max(54, Math.min(window.innerWidth - 260, origX + (ev.clientX - startX))),
+        x: Math.max(54, Math.min(window.innerWidth - 220, origX + (ev.clientX - startX))),
         y: Math.max(44, Math.min(window.innerHeight - 90, origY + (ev.clientY - startY))),
       });
     };
     const onUp = () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
     };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   };
 
   return (
@@ -1035,9 +1092,9 @@ export function FloatingFavoritesBar({ visible }: { visible: boolean }) {
       className="tv-popover fixed z-30 flex items-center gap-0.5 rounded-md px-1 py-1"
     >
       <div
-        onMouseDown={startDrag}
+        onPointerDown={startDrag}
         title="Drag Favorite Drawing Tools Bar"
-        className="flex cursor-grab items-center px-0.5 text-tv-muted hover:text-tv-text active:cursor-grabbing"
+        className="flex cursor-grab touch-none items-center px-1 py-1 text-tv-muted hover:text-tv-text active:cursor-grabbing"
       >
         <GripVertical className="h-3.5 w-3.5" />
       </div>
@@ -1046,7 +1103,7 @@ export function FloatingFavoritesBar({ visible }: { visible: boolean }) {
           key={tool.id}
           title={tool.label}
           onClick={() => setActiveTool(activeTool === tool.id ? 'cursor' : tool.id)}
-          className={`flex h-[28px] w-[28px] items-center justify-center rounded transition-colors ${
+          className={`flex h-[32px] w-[32px] items-center justify-center rounded transition-colors ${
             activeTool === tool.id
               ? 'bg-tv-blue/20 text-tv-blue'
               : 'text-tv-text hover:bg-tv-hover'

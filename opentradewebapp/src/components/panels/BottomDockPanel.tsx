@@ -49,20 +49,22 @@ export function BottomDockPanel() {
   } = useTrading();
   const [dockHeight, setDockHeight] = useState(276);
 
-  const startResize = (e: React.MouseEvent) => {
+  const startResize = (e: React.PointerEvent) => {
     e.preventDefault();
     const startY = e.clientY;
     const startH = dockHeight;
-    const onMove = (ev: MouseEvent) => {
+    const onMove = (ev: PointerEvent) => {
       const delta = startY - ev.clientY;
       setDockHeight(Math.max(170, Math.min(window.innerHeight * 0.72, startH + delta)));
     };
     const onUp = () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
     };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   };
 
   const handleTabClick = (tab: BottomPanelTab) => {
@@ -85,24 +87,26 @@ export function BottomDockPanel() {
       }
       className="relative flex w-full shrink-0 flex-col border-t border-tv-border bg-tv-surface"
     >
-      {/* Top Drag Resize Handle */}
+      {/* Top Drag Resize Handle (wide invisible touch hit area) */}
       {bottomPanelOpen && !bottomPanelMaximized && (
         <div
-          onMouseDown={startResize}
+          onPointerDown={startResize}
           title="Drag to resize bottom panel"
-          className="absolute left-0 right-0 top-0 z-20 h-1 cursor-row-resize transition-colors hover:bg-tv-blue"
-        />
+          className="absolute -top-1.5 left-0 right-0 z-20 flex h-3 cursor-row-resize touch-none items-center"
+        >
+          <div className="h-[2px] w-full bg-transparent transition-colors hover:bg-tv-blue" />
+        </div>
       )}
       {/* Tab Bar */}
-      <div className="flex h-[34px] shrink-0 items-center justify-between border-b border-tv-border px-2">
-        <div className="flex items-center gap-1 overflow-x-auto">
+      <div className="flex h-[36px] shrink-0 items-center justify-between border-b border-tv-border px-2">
+        <div className="no-scrollbar flex items-center gap-1 overflow-x-auto">
           {BOTTOM_TABS.map((t) => {
             const active = bottomPanelOpen && bottomPanelTab === t.id;
             return (
               <button
                 key={t.id}
                 onClick={() => handleTabClick(t.id)}
-                className={`flex h-[28px] items-center gap-1.5 rounded px-2.5 text-xs font-medium transition-colors ${
+                className={`flex h-[28px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-2.5 text-xs font-medium transition-colors ${
                   active
                     ? 'bg-tv-blue/15 text-tv-blue font-semibold'
                     : 'text-tv-muted hover:bg-tv-hover hover:text-tv-text'

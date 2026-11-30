@@ -2,7 +2,7 @@
   "name": "opentradewebapp",
   "version": "1.0.0",
   "private": true,
-  "description": "OpenTrade - Open-source TradingView Supercharts web application built with Next.js",
+  "description": "OpenTrade - Open-source Supercharts web application built with Next.js",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

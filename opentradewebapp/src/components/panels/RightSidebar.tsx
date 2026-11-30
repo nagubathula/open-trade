@@ -49,64 +49,94 @@ interface ScreenerItem {
 }
 
 export function RightSidebar() {
-  const { rightPanelOpen, rightPanelTab } = useTrading();
+  const { rightPanelOpen, setRightPanelOpen, rightPanelTab } = useTrading();
   const [width, setWidth] = useState(312);
   const [optionsWidth, setOptionsWidth] = useState(590);
+  const [viewportWidth, setViewportWidth] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1440
+  );
 
+  useEffect(() => {
+    const onResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const isOverlayMode = viewportWidth < 1024;
   const isOptionsTab = rightPanelTab === 'options';
-  const activeWidth = isOptionsTab ? optionsWidth : width;
+  const rawWidth = isOptionsTab ? optionsWidth : width;
+  const maxAllowedWidth = Math.max(260, viewportWidth - 52);
+  const activeWidth = isOverlayMode ? Math.min(rawWidth, maxAllowedWidth) : rawWidth;
 
-  const startResize = (e: React.MouseEvent) => {
+  const startResize = (e: React.PointerEvent) => {
     e.preventDefault();
     const startX = e.clientX;
     const startW = activeWidth;
-    const onMove = (ev: MouseEvent) => {
+    const onMove = (ev: PointerEvent) => {
       const delta = startX - ev.clientX;
       if (isOptionsTab) {
-        setOptionsWidth(Math.max(400, Math.min(960, startW + delta)));
+        setOptionsWidth(Math.max(320, Math.min(960, startW + delta)));
       } else {
         setWidth(Math.max(240, Math.min(540, startW + delta)));
       }
     };
     const onUp = () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
     };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   };
 
   if (!rightPanelOpen) return null;
 
   return (
-    <aside
-      style={{ width: activeWidth }}
-      className="relative flex h-full shrink-0 flex-col overflow-hidden border-l border-tv-border bg-tv-surface text-xs"
-    >
-      {/* TradingView Resizable Split Handle */}
-      <div
-        onMouseDown={startResize}
-        title="Drag to resize panel"
-        className="absolute bottom-0 left-0 top-0 z-20 w-1 cursor-col-resize transition-colors hover:bg-tv-blue"
-      />
-      {rightPanelTab === 'watchlist' && <WatchlistAndDetailsView />}
-      {rightPanelTab === 'options' && (
-        <OptionsPanel
-          isExpandedWidth={optionsWidth >= 760}
-          onToggleExpandWidth={() =>
-            setOptionsWidth((w) => (w >= 760 ? 590 : 820))
-          }
+    <>
+      {/* Translucent tap-to-close backdrop on tablets & compact screens */}
+      {isOverlayMode && (
+        <div
+          onClick={() => setRightPanelOpen(false)}
+          className="fixed bottom-0 left-0 right-[44px] top-[38px] z-30 bg-black/45 backdrop-blur-[1px]"
         />
       )}
-      {rightPanelTab === 'alerts' && <AlertsPanelView />}
-      {rightPanelTab === 'data_window' && <DataWindowView />}
-      {rightPanelTab === 'hotlists' && <HotlistsView />}
-      {rightPanelTab === 'calendar' && <EconomicCalendarView />}
-      {rightPanelTab === 'dom' && <DomPanel />}
-      {rightPanelTab === 'order_panel' && <OrderPanelView />}
-      {rightPanelTab === 'journal' && <TradingJournalView />}
-      {rightPanelTab === 'object_tree' && <ObjectTreeView />}
-    </aside>
+
+      <aside
+        style={{ width: activeWidth }}
+        className={
+          isOverlayMode
+            ? 'fixed bottom-0 right-[44px] top-[38px] z-40 flex flex-col overflow-hidden border-l border-tv-border bg-tv-surface text-xs shadow-2xl'
+            : 'relative flex h-full shrink-0 flex-col overflow-hidden border-l border-tv-border bg-tv-surface text-xs'
+        }
+      >
+        {/* TradingView Resizable Split Handle (wide touch grab zone) */}
+        <div
+          onPointerDown={startResize}
+          title="Drag to resize panel"
+          className="absolute bottom-0 -left-1.5 top-0 z-20 flex w-3 cursor-col-resize touch-none justify-center"
+        >
+          <div className="h-full w-[2px] bg-transparent transition-colors hover:bg-tv-blue" />
+        </div>
+        {rightPanelTab === 'watchlist' && <WatchlistAndDetailsView />}
+        {rightPanelTab === 'options' && (
+          <OptionsPanel
+            isExpandedWidth={optionsWidth >= 760}
+            onToggleExpandWidth={() =>
+              setOptionsWidth((w) => (w >= 760 ? 590 : 820))
+            }
+          />
+        )}
+        {rightPanelTab === 'alerts' && <AlertsPanelView />}
+        {rightPanelTab === 'data_window' && <DataWindowView />}
+        {rightPanelTab === 'hotlists' && <HotlistsView />}
+        {rightPanelTab === 'calendar' && <EconomicCalendarView />}
+        {rightPanelTab === 'dom' && <DomPanel />}
+        {rightPanelTab === 'order_panel' && <OrderPanelView />}
+        {rightPanelTab === 'journal' && <TradingJournalView />}
+        {rightPanelTab === 'object_tree' && <ObjectTreeView />}
+      </aside>
+    </>
   );
 }
 
@@ -404,19 +434,36 @@ function WatchlistAndDetailsView() {
                   }}
                 />
                 <div className="flex items-center gap-1.5 overflow-hidden pl-1">
-                  <span
-                    className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[9px] font-bold text-white"
-                    style={{ backgroundColor: symInfo.color }}
-                  >
-                    {sym.slice(0, 1)}
-                  </span>
-                  <span
-                    className={`truncate text-[12px] font-semibold ${
-                      isSelected ? 'text-tv-blue' : 'text-tv-text'
-                    }`}
-                  >
-                    {sym}
-                  </span>
+                  {symInfo.logoUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={symInfo.logoUrl}
+                      alt=""
+                      loading="lazy"
+                      className="h-4 w-4 shrink-0 rounded-full object-cover"
+                    />
+                  ) : (
+                    <span
+                      className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[9px] font-bold text-white"
+                      style={{ backgroundColor: symInfo.color }}
+                    >
+                      {(symInfo.displaySymbol || sym).slice(0, 1)}
+                    </span>
+                  )}
+                  <div className="min-w-0">
+                    <div
+                      className={`truncate text-[12px] font-semibold leading-tight ${
+                        isSelected ? 'text-tv-blue' : 'text-tv-text'
+                      }`}
+                    >
+                      {symInfo.displaySymbol || sym}
+                    </div>
+                    {sym.includes(':') && (
+                      <div className="truncate text-[9px] leading-tight text-tv-muted">
+                        {symInfo.exchange}
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <span
                   key={`${sym}-${q?.price ?? 'na'}`}
@@ -451,7 +498,9 @@ function WatchlistAndDetailsView() {
                     e.stopPropagation();
                     removeFromWatchlist(sym);
                   }}
-                  className="absolute right-1 hidden rounded bg-tv-surface2 p-0.5 text-tv-muted hover:text-tv-red group-hover:flex"
+                  className={`absolute right-1 hidden rounded bg-tv-surface2 p-0.5 text-tv-muted hover:text-tv-red group-hover:flex ${
+                    isSelected ? 'touch-reveal-flex' : ''
+                  }`}
                 >
                   <X className="h-3 w-3" />
                 </button>
@@ -465,16 +514,27 @@ function WatchlistAndDetailsView() {
       <div className="flex flex-1 flex-col overflow-y-auto p-3">
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-2">
-            <div
-              className="flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold text-white"
-              style={{ backgroundColor: info.color }}
-            >
-              {info.symbol.slice(0, 2)}
-            </div>
-            <div>
+            {info.logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={info.logoUrl}
+                alt=""
+                className="h-8 w-8 shrink-0 rounded-full bg-tv-surface2 object-cover"
+              />
+            ) : (
+              <div
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white"
+                style={{ backgroundColor: info.color }}
+              >
+                {(info.displaySymbol || info.symbol).slice(0, 2)}
+              </div>
+            )}
+            <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="text-sm font-bold text-tv-text">{info.symbol}</span>
-                <span className="rounded bg-tv-hover px-1 py-0.5 text-[10px] font-medium text-tv-muted">
+                <span className="truncate text-sm font-bold text-tv-text">
+                  {info.displaySymbol || info.symbol}
+                </span>
+                <span className="shrink-0 rounded bg-tv-hover px-1 py-0.5 text-[10px] font-medium text-tv-muted">
                   {info.exchange}
                 </span>
               </div>
