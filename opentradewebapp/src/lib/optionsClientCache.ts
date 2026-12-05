@@ -60,7 +60,10 @@ export async function fetchOptionChainShared(params: {
     return IN_FLIGHT.get(key)!;
   }
 
-  const displaySym = key.replace(/\.(NS|BO)$/, '');
+  const displaySym = (info.displaySymbol || key.replace(/^[A-Z0-9_]+:/, '')).replace(
+    /\.(NS|BO)$/,
+    ''
+  );
   const qs = new URLSearchParams({
     symbol: key,
     displaySymbol: displaySym,

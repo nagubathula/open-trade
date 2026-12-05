@@ -32,6 +32,43 @@ interface CacheEntry {
 const OPTION_CACHE = new Map<string, CacheEntry>();
 const CACHE_TTL_MS = 15_000;
 
+const NSE_BASE_URL = 'https://www.nseindia.in';
+let nseCookieCache: { cookie: string; expiresAt: number } | null = null;
+
+async function getNseCookieHeader(signal: AbortSignal, forceRefresh = false): Promise<string> {
+  if (!forceRefresh && nseCookieCache && nseCookieCache.expiresAt > Date.now()) {
+    return nseCookieCache.cookie;
+  }
+  const seedRes = await fetch(`${NSE_BASE_URL}/option-chain`, {
+    headers: {
+      ...BROWSER_HEADERS,
+      Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    },
+    signal,
+    cache: 'no-store',
+  });
+  const headersWithGetSetCookie = seedRes.headers as Headers & {
+    getSetCookie?: () => string[];
+  };
+  const rawSetCookies =
+    typeof headersWithGetSetCookie.getSetCookie === 'function'
+      ? headersWithGetSetCookie.getSetCookie()
+      : (seedRes.headers.get('set-cookie') || '').split(/,(?=\s*[^;,\s]+=)/);
+
+  const cookie = rawSetCookies
+    .map((c) => c.split(';')[0].trim())
+    .filter(Boolean)
+    .join('; ');
+
+  if (cookie) {
+    nseCookieCache = {
+      cookie,
+      expiresAt: Date.now() + 3 * 60 * 1000,
+    };
+  }
+  return cookie;
+}
+
 function classifyExpiryFlags(isoDate: string): {
   isWeekly: boolean;
   isMonthly: boolean;
@@ -539,7 +576,9 @@ async function fetchCboeOptions(
 }
 
 /**
- * 3. NSE India Live Option Chain (NIFTY, BANKNIFTY, FINNIFTY & NSE F&O Equities)
+ * 3. NSE India Live Option Chain v3 (NIFTY, BANKNIFTY, FINNIFTY & ALL NSE F&O Equities)
+ *    Uses https://www.nseindia.in/api/option-chain-contract-info + option-chain-v3
+ *    for real live Open Interest, OI Change, Volume, IV, Bid/Ask, and LTP.
  */
 async function fetchNseOptions(
   symbol: string,
@@ -551,50 +590,50 @@ async function fetchNseOptions(
   spotChangePercent: number
 ): Promise<OptionChainResponse | null> {
   const ex = exchange.toUpperCase();
-  const isIndia = ex === 'NSE' || symbol.endsWith('.NS') || ['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'MIDCPNIFTY'].includes(symbol.toUpperCase());
-  if (!isIndia) return null;
-
-  const clean = symbol.toUpperCase().replace(/\.(NS|BO)$/, '');
-  const isIndex = ['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'MIDCPNIFTY'].includes(clean);
+  const clean = symbol
+    .toUpperCase()
+    .replace(/^(NSE|BSE):/, '')
+    .replace(/\.(NS|BO)$/, '');
+  const isIndex = ['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'MIDCPNIFTY', 'NIFTYNXT50'].includes(clean);
+  const isIndia =
+    ex === 'NSE' ||
+    symbol.toUpperCase().endsWith('.NS') ||
+    symbol.toUpperCase().startsWith('NSE:') ||
+    isIndex;
+  if (!isIndia || !clean) return null;
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5500);
+  const timer = setTimeout(() => controller.abort(), 9000);
   try {
-    // Bootstrap NSE session cookies
-    const seedRes = await fetch('https://www.nseindia.com/option-chain', {
-      headers: {
-        ...BROWSER_HEADERS,
-        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-      },
-      signal: controller.signal,
-      cache: 'no-store',
-    });
-    const setCookie = seedRes.headers.get('set-cookie') || '';
-    const cookieHeader = setCookie
-      .split(',')
-      .map((c) => c.split(';')[0].trim())
-      .filter(Boolean)
-      .join('; ');
+    let cookieHeader = await getNseCookieHeader(controller.signal, false);
 
-    const apiUrl = isIndex
-      ? `https://www.nseindia.com/api/option-chain-indices?symbol=${encodeURIComponent(clean)}`
-      : `https://www.nseindia.com/api/option-chain-equities?symbol=${encodeURIComponent(clean)}`;
-
-    const res = await fetch(apiUrl, {
-      headers: {
-        ...BROWSER_HEADERS,
-        Referer: 'https://www.nseindia.com/option-chain',
-        ...(cookieHeader ? { Cookie: cookieHeader } : {}),
-      },
-      signal: controller.signal,
-      cache: 'no-store',
+    const nseHeaders = (cookie: string) => ({
+      ...BROWSER_HEADERS,
+      Referer: `${NSE_BASE_URL}/option-chain`,
+      ...(cookie ? { Cookie: cookie } : {}),
     });
-    clearTimeout(timer);
-    if (!res.ok) return null;
+
+    const fetchNseJson = async <T,>(url: string): Promise<T | null> => {
+      let res = await fetch(url, {
+        headers: nseHeaders(cookieHeader),
+        signal: controller.signal,
+        cache: 'no-store',
+      });
+      if (res.status === 401 || res.status === 403) {
+        cookieHeader = await getNseCookieHeader(controller.signal, true);
+        res = await fetch(url, {
+          headers: nseHeaders(cookieHeader),
+          signal: controller.signal,
+          cache: 'no-store',
+        });
+      }
+      if (!res.ok) return null;
+      return (await res.json()) as T;
+    };
 
     interface NseLeg {
-      strikePrice: number;
-      expiryDate: string;
+      strikePrice?: number;
+      expiryDate?: string | null;
       openInterest?: number;
       changeinOpenInterest?: number;
       totalTradedVolume?: number;
@@ -604,29 +643,74 @@ async function fetchNseOptions(
       pChange?: number;
       bidprice?: number;
       askPrice?: number;
+      buyPrice1?: number;
+      sellPrice1?: number;
       underlyingValue?: number;
     }
 
-    const json = (await res.json()) as {
+    interface NseChainRow {
+      strikePrice: number;
+      expiryDate?: string;
+      expiryDates?: string;
+      CE?: NseLeg;
+      PE?: NseLeg;
+    }
+
+    interface NseChainPayload {
       records?: {
         underlyingValue?: number;
-        data?: Array<{
-          strikePrice: number;
-          expiryDate: string;
-          CE?: NseLeg;
-          PE?: NseLeg;
-        }>;
+        expiryDates?: string[];
+        data?: NseChainRow[];
       };
-    };
+    }
 
-    const records = json?.records?.data;
-    if (!Array.isArray(records) || records.length === 0) return null;
+    // 1. Discover active expiry dates from NSE contract-info
+    const contractInfo = await fetchNseJson<{ expiryDates?: string[] }>(
+      `${NSE_BASE_URL}/api/option-chain-contract-info?symbol=${encodeURIComponent(clean)}`
+    );
+    const expiryDates = Array.isArray(contractInfo?.expiryDates)
+      ? contractInfo.expiryDates.filter((d): d is string => typeof d === 'string' && d.length > 0)
+      : [];
 
-    const spotPrice =
-      typeof json.records?.underlyingValue === 'number' && json.records.underlyingValue > 0
-        ? json.records.underlyingValue
-        : spotHint;
-    if (!spotPrice || spotPrice <= 0) return null;
+    if (expiryDates.length === 0) {
+      clearTimeout(timer);
+      return null;
+    }
+
+    // 2. Fetch up to the nearest 5 expirations in parallel from option-chain-v3
+    const nseType = isIndex ? 'Indices' : 'Equity';
+    const targetExpiries = expiryDates.slice(0, isIndex ? 6 : 4);
+    const payloads = await Promise.all(
+      targetExpiries.map((exp) =>
+        fetchNseJson<NseChainPayload>(
+          `${NSE_BASE_URL}/api/option-chain-v3?type=${nseType}&symbol=${encodeURIComponent(
+            clean
+          )}&expiry=${encodeURIComponent(exp)}`
+        ).catch(() => null)
+      )
+    );
+    clearTimeout(timer);
+
+    const allRows: Array<{ expiryStr: string; row: NseChainRow }> = [];
+    let spotPrice = spotHint > 0 ? spotHint : 0;
+
+    for (let i = 0; i < payloads.length; i++) {
+      const p = payloads[i];
+      const uVal = p?.records?.underlyingValue;
+      if (typeof uVal === 'number' && uVal > 0 && spotPrice <= 0) {
+        spotPrice = uVal;
+      } else if (typeof uVal === 'number' && uVal > 0 && i === 0) {
+        spotPrice = uVal;
+      }
+      const dataRows = p?.records?.data;
+      if (!Array.isArray(dataRows)) continue;
+      for (const row of dataRows) {
+        const expStr = row.expiryDates || row.expiryDate || targetExpiries[i];
+        allRows.push({ expiryStr: expStr, row });
+      }
+    }
+
+    if (allRows.length === 0 || spotPrice <= 0) return null;
 
     const monthMap: Record<string, string> = {
       Jan: '01',
@@ -644,7 +728,7 @@ async function fetchNseOptions(
     };
 
     const parseNseDate = (s: string): string | null => {
-      // e.g. "01-Dec-2026"
+      // e.g. "29-Dec-2026"
       const p = s.split('-');
       if (p.length !== 3) return null;
       const mon = monthMap[p[1]];
@@ -652,12 +736,26 @@ async function fetchNseOptions(
       return `${p[2]}-${mon}-${p[0].padStart(2, '0')}`;
     };
 
-    const byExpiry = new Map<string, OptionStrikeRow[]>();
+    // Estimate median non-zero IV across the chain as fallback for illiquid strikes where NSE sends 0 IV
+    const validIvs: number[] = [];
+    for (const { row } of allRows) {
+      if (row.CE?.impliedVolatility && row.CE.impliedVolatility > 1) {
+        validIvs.push(row.CE.impliedVolatility);
+      }
+      if (row.PE?.impliedVolatility && row.PE.impliedVolatility > 1) {
+        validIvs.push(row.PE.impliedVolatility);
+      }
+    }
+    validIvs.sort((a, b) => a - b);
+    const fallbackIv =
+      validIvs.length > 0 ? validIvs[Math.floor(validIvs.length / 2)] : isIndex ? 15 : 24;
+
+    const byExpiry = new Map<string, Map<number, OptionStrikeRow>>();
     const rate = getRiskFreeRate('INR');
     const lotSize = getLotSize(clean, 'NSE', isIndex ? 'indices' : 'stocks');
 
-    for (const row of records) {
-      const expiry = parseNseDate(row.expiryDate);
+    for (const { expiryStr, row } of allRows) {
+      const expiry = parseNseDate(expiryStr);
       if (!expiry) continue;
       const strike = row.strikePrice;
       if (!Number.isFinite(strike) || strike <= 0) continue;
@@ -667,19 +765,25 @@ async function fetchNseOptions(
       if (dte < 0) continue;
 
       const mapNseLeg = (leg: NseLeg | undefined, side: 'call' | 'put'): OptionContract => {
-        const iv = leg?.impliedVolatility && leg.impliedVolatility > 0 ? leg.impliedVolatility : 15;
+        const iv =
+          leg?.impliedVolatility && leg.impliedVolatility > 0
+            ? leg.impliedVolatility
+            : fallbackIv;
         const bs = blackScholes({
           spot: spotPrice,
           strike,
           timeYears: Math.max(1 / 365, dte / 365),
           rate,
-          ivDecimal: iv / 100,
+          ivDecimal: Math.max(0.05, iv / 100),
           side,
         });
         const oi = Math.max(0, Math.round((leg?.openInterest || 0) * lotSize));
         const oiChange = Math.round((leg?.changeinOpenInterest || 0) * lotSize);
         const vol = Math.max(0, Math.round((leg?.totalTradedVolume || 0) * lotSize));
-        const last = Number((leg?.lastPrice ?? bs.price).toFixed(2));
+        const rawLast = leg?.lastPrice && leg.lastPrice > 0 ? leg.lastPrice : bs.price;
+        const last = Number(rawLast.toFixed(2));
+        const rawBid = leg?.buyPrice1 ?? leg?.bidprice ?? 0;
+        const rawAsk = leg?.sellPrice1 ?? leg?.askPrice ?? 0;
         const intrinsic =
           side === 'call' ? Math.max(0, spotPrice - strike) : Math.max(0, strike - spotPrice);
 
@@ -696,8 +800,8 @@ async function fetchNseOptions(
           lastPrice: last,
           change: Number((leg?.change || 0).toFixed(2)),
           changePercent: Number((leg?.pChange || 0).toFixed(2)),
-          bid: Number((leg?.bidprice || Math.max(0.05, last * 0.99)).toFixed(2)),
-          ask: Number((leg?.askPrice || last * 1.01).toFixed(2)),
+          bid: Number((rawBid > 0 ? rawBid : Math.max(0.05, last * 0.99)).toFixed(2)),
+          ask: Number((rawAsk > 0 ? rawAsk : last * 1.01).toFixed(2)),
           theoPrice: Number(bs.price.toFixed(2)),
           intrinsic: Number(intrinsic.toFixed(2)),
           extrinsic: Number(Math.max(0, last - intrinsic).toFixed(2)),
@@ -709,19 +813,23 @@ async function fetchNseOptions(
         };
       };
 
-      const arr = byExpiry.get(expiry) || [];
-      arr.push({
+      let strikeMap = byExpiry.get(expiry);
+      if (!strikeMap) {
+        strikeMap = new Map();
+        byExpiry.set(expiry, strikeMap);
+      }
+      strikeMap.set(strike, {
         strike,
         call: mapNseLeg(row.CE, 'call'),
         put: mapNseLeg(row.PE, 'put'),
       });
-      byExpiry.set(expiry, arr);
     }
 
     const expirations: OptionExpirationGroup[] = [];
-    for (const [expiry, strikes] of Array.from(byExpiry.entries()).sort((a, b) =>
+    for (const [expiry, strikeMap] of Array.from(byExpiry.entries()).sort((a, b) =>
       a[0].localeCompare(b[0])
     )) {
+      const strikes = Array.from(strikeMap.values());
       if (strikes.length < 3) continue;
       const dte = calcDte(expiry);
       const flags = classifyExpiryFlags(expiry);
@@ -1051,24 +1159,31 @@ export async function GET(request: NextRequest) {
       changeParam,
       changePctParam
     );
-  } else if (exchange === 'NSE' || exchange === 'BSE' || symbol.endsWith('.NS')) {
-    result = await fetchTradingViewOptions(
+  } else if (
+    exchange === 'NSE' ||
+    exchange === 'BSE' ||
+    symbol.endsWith('.NS') ||
+    symbol.startsWith('NSE:')
+  ) {
+    // Prefer official NSE India live option-chain-v3 FIRST (has real live OI, OI Change & Volume —
+    // TradingView's options/scan2 omits volume & open_interest as null for NSE tickers).
+    result = await fetchNseOptions(
       symbol,
       displaySymbol,
-      tvSymbol,
       name,
       exchange,
-      category,
       spotParam,
       changeParam,
       changePctParam
     );
     if (!result) {
-      result = await fetchNseOptions(
+      result = await fetchTradingViewOptions(
         symbol,
         displaySymbol,
+        tvSymbol,
         name,
         exchange,
+        category,
         spotParam,
         changeParam,
         changePctParam
