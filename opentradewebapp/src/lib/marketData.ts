@@ -173,7 +173,7 @@ export function generateNextTick(symbol: string, currentPrice: number): number {
   return roundTo(next, info.decimals);
 }
 
-export type LiveFeedSource = 'binance' | 'cnbc' | 'nasdaq' | 'unavailable';
+export type LiveFeedSource = 'binance' | 'nse' | 'cnbc' | 'nasdaq' | 'unavailable';
 
 export interface MarketCandlesResponse {
   candles: Candle[];
@@ -629,13 +629,17 @@ export async function fetchMarketCandles(
   const cnbcSym = info.cnbcSymbol || info.symbol;
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
+    const timeout = setTimeout(() => controller.abort(), 10000);
     const params = new URLSearchParams({
       symbol: info.symbol,
       cnbcSymbol: cnbcSym,
+      exchange: info.exchange,
       interval: timeframe,
       limit: String(count),
     });
+    if (info.tvSymbol) {
+      params.set('tvSymbol', info.tvSymbol);
+    }
     if (info.binanceSymbol) {
       params.set('binanceSymbol', info.binanceSymbol);
     }
@@ -654,6 +658,8 @@ export async function fetchMarketCandles(
         const src: LiveFeedSource =
           data.source === 'binance'
             ? 'binance'
+            : data.source === 'nse'
+            ? 'nse'
             : data.source === 'cnbc'
             ? 'cnbc'
             : 'nasdaq';
@@ -685,7 +691,7 @@ export interface LiveBatchQuote {
   change: number;
   changePercent: number;
   volume: number;
-  source: 'binance' | 'tradingview' | 'nasdaq';
+  source: 'binance' | 'nse' | 'tradingview' | 'nasdaq';
   marketState?: string;
 }
 
@@ -701,6 +707,7 @@ export async function fetchLiveQuotesBatch(
       const info = getSymbolInfo(sym);
       return {
         symbol: sym,
+        exchange: info.exchange,
         binanceSymbol: info.binanceSymbol,
         tvSymbol: info.tvSymbol,
         yahooSymbol: info.yahooSymbol || sym,

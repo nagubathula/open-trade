@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { parseTimeframe } from '@/lib/timeframes';
+import { fetchIndiaLiveCandles, parseIndiaTarget } from '@/lib/indiaLiveFeed';
 
 const NATIVE_BINANCE_INTERVALS = new Set([
   '1s',
@@ -544,6 +545,8 @@ async function fetchNasdaqHistorical(
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const symbol = (searchParams.get('symbol') || '').toUpperCase();
+  const exchange = (searchParams.get('exchange') || '').toUpperCase();
+  const tvSymbol = (searchParams.get('tvSymbol') || '').toUpperCase();
   const binanceSymbol = searchParams.get('binanceSymbol') || '';
   const cnbcSymbol = searchParams.get('cnbcSymbol') || symbol;
   const assetClass = searchParams.get('assetClass') || undefined;
@@ -558,8 +561,18 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  // 2. ALL Stocks, ETFs, Indices (.SPX/.NDX/.DJI/.VIX), Forex (EUR=/GBP=/JPY=), Commodities (@GC.1/@CL.1/@SI.1)
-  //    -> Live CNBC Harmony OHLCV + Live Quote (supports 1m, 5m, 15m, 30m, 1h, 4h, 1D, 1W, 1M with real volume!)
+  // 2. Indian NSE/BSE Stocks & Indices (RELIANCE.NS, NSE:TCS, NIFTY, BANKNIFTY, SENSEX, SUZLON, etc.)
+  //    -> Live zero-delay Groww OHLCV + Live LTP + NSE India allIndices (fixes 15-min delayed CNBC/TV & BANKNIFTY intraday!)
+  const indiaTarget = parseIndiaTarget({ symbol, exchange, tvSymbol, cnbcSymbol });
+  if (indiaTarget) {
+    const indiaData = await fetchIndiaLiveCandles(indiaTarget, interval, limit);
+    if (indiaData) {
+      return NextResponse.json(indiaData);
+    }
+  }
+
+  // 3. Global Stocks, ETFs, Indices (.SPX/.NDX/.DJI/.VIX), Forex (EUR=/GBP=/JPY=), Commodities (@GC.1/@CL.1/@SI.1)
+  //    -> Live CNBC Harmony OHLCV + Live Quote (also serves as fallback for any Indian ticker)
   if (cnbcSymbol) {
     const cnbcData = await fetchCNBC(cnbcSymbol, interval);
     if (cnbcData) {
@@ -567,7 +580,7 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  // 3. Official Nasdaq API backup for any US stock/ETF
+  // 4. Official Nasdaq API backup for any US stock/ETF
   if (symbol) {
     const nasdaqData = await fetchNasdaqHistorical(symbol, interval, assetClass);
     if (nasdaqData) {

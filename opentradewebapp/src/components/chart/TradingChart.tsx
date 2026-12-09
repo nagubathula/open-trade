@@ -167,16 +167,21 @@ export function TradingChart({
     if (isPrimary) return;
     let cancelled = false;
     setSecondaryLoading(true);
-    fetchMarketCandles(pane.symbol, pane.timeframe, 420).then(({ candles: fetched, source }) => {
-      if (cancelled) return;
-      setSecondaryLoading(false);
-      if (source !== 'unavailable' && fetched.length >= 5) {
-        setSecondaryAllCandles(fetched);
-        setSecondarySource(source);
-      }
-    });
+    const load = () => {
+      fetchMarketCandles(pane.symbol, pane.timeframe, 420).then(({ candles: fetched, source }) => {
+        if (cancelled) return;
+        setSecondaryLoading(false);
+        if (source !== 'unavailable' && fetched.length >= 5) {
+          setSecondaryAllCandles(fetched);
+          setSecondarySource(source);
+        }
+      });
+    };
+    load();
+    const timer = setInterval(load, 6000);
     return () => {
       cancelled = true;
+      clearInterval(timer);
     };
   }, [isPrimary, pane.symbol, pane.timeframe]);
 
@@ -2062,6 +2067,8 @@ export function TradingChart({
                     ? wsConnected
                       ? 'Real-time Binance WebSocket stream (sub-second ticks)'
                       : 'Live Binance market feed'
+                    : activeDataSource === 'nse'
+                    ? `Live real-time Indian NSE/BSE feed${lastFeedTime ? ` · Last: ${lastFeedTime}` : ''}`
                     : finnhubWsConnected && symbolInfo.category === 'stocks'
                     ? 'Real-time Finnhub NYSE/NASDAQ WebSocket stream'
                     : activeDataSource === 'cnbc'
@@ -2089,6 +2096,7 @@ export function TradingChart({
                       : marketState === 'CLOSED' || marketState === 'POST_MKT'
                       ? 'bg-amber-400'
                       : (activeDataSource === 'binance' && wsConnected) ||
+                        activeDataSource === 'nse' ||
                         (finnhubWsConnected && symbolInfo.category === 'stocks')
                       ? 'animate-pulse bg-tv-green'
                       : 'bg-tv-green'
@@ -2102,6 +2110,8 @@ export function TradingChart({
                   ? wsConnected
                     ? 'WS LIVE · BINANCE'
                     : 'LIVE · BINANCE'
+                  : activeDataSource === 'nse'
+                  ? 'LIVE · NSE REAL-TIME'
                   : finnhubWsConnected && symbolInfo.category === 'stocks'
                   ? 'WS LIVE · FINNHUB'
                   : activeDataSource === 'cnbc'

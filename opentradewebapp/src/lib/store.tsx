@@ -1976,10 +1976,32 @@ export function TradingProvider({ children }: { children: React.ReactNode }) {
         }
         return nextQuotes;
       });
+
+      // Stream live quote ticks directly into the active chart candlestick (for NSE/BSE Indian stocks, US stocks, FX, Gold!)
+      const activeSym = symbolRef.current;
+      const activeLive = batch[activeSym];
+      if (activeLive && !replayActiveRef.current && activeLive.source !== 'binance') {
+        const livePrice = activeLive.price;
+        if (Number.isFinite(livePrice) && livePrice > 0) {
+          setLastFeedTime(new Date().toLocaleTimeString());
+          setCandles((prev) => {
+            if (prev.length === 0) return prev;
+            const last = prev[prev.length - 1];
+            const copy = prev.slice(0, -1);
+            copy.push({
+              ...last,
+              close: livePrice,
+              high: Math.max(last.high, livePrice),
+              low: Math.min(last.low, livePrice),
+            });
+            return copy;
+          });
+        }
+      }
     };
 
     refreshAllQuotes();
-    const timer = setInterval(refreshAllQuotes, 4000);
+    const timer = setInterval(refreshAllQuotes, 2500);
     return () => {
       cancelled = true;
       clearInterval(timer);
